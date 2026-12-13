@@ -73,3 +73,10 @@ node skin/build-client.mjs
 - 交互：Pointer Events 自绘拖拽（不用 HTML5 DnD），拖尾用全屏 canvas 逐帧 `destination-out` 淡出；窗格边界 22px 内加 `is-sticky` 与 `is-near` 类做吸气/鼓起。
 - 样式：`desk.css`，全部由 `build-client.mjs` 与 `tokens.css`/`sishi-skin.css` 一起内联进 `client.js`。
 - 可访问性：触发键 `Ctrl+Alt+K`、`Esc` 收案、`aria-pressed` 标列数、`role="dialog"`；`prefers-reduced-motion` 下关动效。
+
+### 消息摘录（0.2.2）
+
+- 入口：`sessions.using(sessionId, { source: 'sishi-desk-excerpt' }, cb)` → `await reference.ready` → `binding.eventSource.getSnapshot().entries`。
+- 过滤：只认 `user/message`、`assistant/message`；文本取自 `event.data`（`text` 或 `content[]` 的 text 块，图片/文件降级为占位字符），剥离 `<system-reminder>` 与「Time sampled」行，压缩空白。
+- 展示：每格最后两条，`-webkit-line-clamp: 2`，`title` 属性存全文；`user` 右对齐、`agent` 左对齐，边框取该格季节色 `--pane`。
+- 边界：事件窗口只对「本客户端已打开过」的会话存在；未打开的会话拿不到 entries，回落摘要卡文案。摘录只读，不能在窗格里输入。

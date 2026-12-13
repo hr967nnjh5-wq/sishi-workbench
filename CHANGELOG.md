@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.2
+
+- 书案窗格从「摘要卡」升级为「摘要卡 + 最近两条消息摘录」：每个窗格按 `sessions.using()` 取到绑定的 `eventSource`，读 `getSnapshot().entries`，只保留 `user/message` 与 `assistant/message`，取最后两条、两行截断；系统注入的 `<system-reminder>` 与「Time sampled」前缀在展示前剥离。
+- 读不到事件窗口（会话尚未在本客户端打开）时回落到原摘要卡文案，不伪造内容。
+- 修复：`#sishi-desk-trigger` 被面板 `z-index: 70` 盖住导致点印无法关闭，抬高到 80 并加 `is-open` 态。
+- 新增：案面墨/纸双调（工具条「墨案 / 纸案」，`localStorage` 键 `sishi.desk.tone`）。
+
 ## 0.2.1 · 2026-12-13
 
 ### 修复
