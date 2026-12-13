@@ -1,0 +1,611 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>四时书案 · 多案并置工作台</title>
+<style>
+:root{
+  --paper:#f6f1e6; --paper-2:#fffdf7; --paper-3:#efe7d6;
+  --ink:#26221d; --ink-2:#4a4238; --ink-3:#6b6154; --ink-4:#6f6555;
+  --cin:#a63d2f; --cin-deep:#8c3327; --bam:#4f6b52; --och:#b07a2f;
+  --line:rgba(38,34,29,.16); --line-2:rgba(38,34,29,.28);
+  --font-serif:"Songti SC","STSong","Noto Serif SC","Source Han Serif SC",serif;
+  --font-sans:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  --ease:cubic-bezier(.22,.61,.36,1);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0; background:var(--paper); color:var(--ink);
+  font-family:var(--font-sans); font-size:13px; line-height:1.7;
+  -webkit-font-smoothing:antialiased; overflow:hidden;
+}
+body::before{ /* 纸纹 */
+  content:""; position:fixed; inset:0; pointer-events:none; z-index:3; opacity:.5;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='160' height='160' filter='url(%23g)' opacity='.16'/></svg>");
+  mix-blend-mode:multiply;
+}
+.app{position:relative; z-index:2; height:100%; display:flex; flex-direction:column}
+
+/* ---------- 顶栏 ---------- */
+.top{display:flex; align-items:flex-end; gap:22px; padding:18px 26px 12px; border-bottom:1px solid var(--line)}
+.brand{display:flex; align-items:flex-start; gap:12px}
+.seal{
+  width:38px; height:96px; background:var(--cin); color:#f8f2e4; border-radius:2px;
+  display:flex; align-items:center; justify-content:center; writing-mode:vertical-rl;
+  font-family:var(--font-serif); font-size:15px; letter-spacing:.34em; padding:8px 0;
+  box-shadow:0 1px 0 rgba(0,0,0,.08), inset 0 0 0 1px rgba(255,255,255,.16);
+}
+.titles h1{margin:0; font-family:var(--font-serif); font-size:21px; font-weight:600; letter-spacing:.06em}
+.titles p{margin:2px 0 0; color:var(--ink-3); font-size:12px; letter-spacing:.04em}
+.spacer{flex:1}
+.tools{display:flex; align-items:center; gap:8px}
+.btn{
+  appearance:none; border:1px solid var(--line-2); background:transparent; color:var(--ink-2);
+  padding:6px 12px; border-radius:2px; font:inherit; font-size:12px; letter-spacing:.08em;
+  cursor:pointer; transition:background .18s var(--ease), border-color .18s, color .18s, transform .12s;
+  font-family:var(--font-serif);
+}
+.btn:hover{background:rgba(38,34,29,.05)}
+.btn:active{transform:translateY(1px)}
+.btn[aria-pressed="true"]{background:var(--ink); color:var(--paper); border-color:var(--ink)}
+.btn.ghost{border-color:transparent; color:var(--ink-3)}
+.btn .dot{display:inline-block; width:5px; height:5px; border-radius:50%; background:var(--bam); margin-right:6px; vertical-align:1px}
+.hint{color:var(--ink-4); font-size:11px; letter-spacing:.06em}
+
+/* ---------- 案区 ---------- */
+.desk{position:relative; flex:1; min-height:0; padding:16px 26px 20px}
+.panes{height:100%; display:grid; gap:14px; grid-template-columns:repeat(var(--n,2), minmax(0,1fr))}
+.pane{
+  position:relative; display:flex; flex-direction:column; min-width:0;
+  background:var(--paper-2); border:1px solid var(--line);
+  border-radius:2px; overflow:hidden;
+  box-shadow:0 1px 0 rgba(38,34,29,.05), 0 12px 24px -22px rgba(38,34,29,.5);
+  transition:box-shadow .28s var(--ease), border-color .28s, opacity .28s;
+}
+.pane[data-live]{border-color:var(--line-2)}
+.pane.is-target{border-color:var(--cin); box-shadow:0 0 0 1px var(--cin), 0 12px 24px -18px rgba(166,61,47,.4)}
+.pane::before{ /* 书脊 */
+  content:""; position:absolute; left:0; top:0; bottom:0; width:3px;
+  background:linear-gradient(180deg, var(--cin), rgba(166,61,47,.35) 60%, transparent);
+  opacity:.85;
+}
+.pane-head{display:flex; align-items:center; gap:10px; padding:12px 14px 10px 16px; border-bottom:1px solid var(--line)}
+.pane-id{font-family:var(--font-serif); font-size:13px; letter-spacing:.14em; color:var(--cin-deep)}
+.pane-title{flex:1; min-width:0; font-family:var(--font-serif); font-size:14px; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.pane-meta{font-size:11px; color:var(--ink-4); letter-spacing:.04em; white-space:nowrap}
+.pane-meta .live{color:var(--bam)}
+.thread{flex:1; min-height:0; overflow:auto; padding:16px 16px 10px; scrollbar-width:thin}
+.thread::-webkit-scrollbar{width:6px}
+.thread::-webkit-scrollbar-thumb{background:rgba(38,34,29,.18); border-radius:3px}
+.msg{display:flex; gap:10px; margin-bottom:16px}
+.msg .who{
+  flex:none; width:26px; height:26px; border-radius:50%; display:grid; place-items:center;
+  font-family:var(--font-serif); font-size:11px; border:1px solid var(--line-2); color:var(--ink-3);
+}
+.msg.user .who{background:var(--ink); color:var(--paper); border-color:var(--ink)}
+.msg .bubble{min-width:0}
+.msg .name{font-size:11px; color:var(--ink-4); letter-spacing:.08em; margin-bottom:3px}
+.msg .text{font-size:12.5px; color:var(--ink-2); line-height:1.85; white-space:pre-wrap; word-break:break-word}
+.msg.user .text{color:var(--ink)}
+.msg.assistant .text::before{content:"、"; color:var(--cin); margin-right:2px}
+
+/* ---------- 文袋 ---------- */
+.bag{border-top:1px solid var(--line); padding:10px 14px}
+.bag-head{display:flex; align-items:center; gap:8px; margin-bottom:8px}
+.bag-head b{font-family:var(--font-serif); font-weight:600; font-size:12px; letter-spacing:.12em; color:var(--ink-3)}
+.bag-head span{font-size:11px; color:var(--ink-4)}
+.doc{
+  display:inline-flex; align-items:center; gap:7px; max-width:100%;
+  padding:4px 9px 4px 8px; margin:0 6px 6px 0;
+  border:1px solid var(--line); border-radius:2px; background:var(--paper-3);
+  font-size:11.5px; color:var(--ink-2); cursor:grab; touch-action:none;
+  transition:transform .18s var(--ease), box-shadow .18s, border-color .18s, background .18s;
+  user-select:none;
+}
+.doc:hover{border-color:var(--line-2); background:#f2ebdb}
+.doc:focus-visible{outline:2px solid var(--cin); outline-offset:2px}
+.doc .glyph{color:var(--cin); font-family:var(--font-serif); font-size:11px}
+.doc .kind{color:var(--ink-3); font-size:11px; letter-spacing:.06em}
+.doc.is-drag{color:var(--ink-4); border-style:dashed; background:var(--paper-2); cursor:grabbing}
+.doc.is-ghost{position:fixed; z-index:60; pointer-events:none; opacity:1; transform:rotate(-1.6deg) scale(1.03);
+  box-shadow:0 10px 22px -12px rgba(38,34,29,.6); background:#fffdf7; border-color:var(--cin);
+  transition:none; margin:0}
+.doc.is-near{transform:rotate(-1.2deg) scale(1.05)}
+
+/* ---------- 输入坞 ---------- */
+.dock{display:flex; align-items:center; gap:8px; padding:10px 12px; border-top:1px solid var(--line)}
+.dock input{
+  flex:1; min-width:0; border:none; background:transparent; font:inherit; font-size:12px;
+  color:var(--ink); padding:6px 2px; outline:none;
+}
+.dock input::placeholder{color:var(--ink-4)}
+.dock .go{
+  border:1px solid var(--line-2); background:transparent; color:var(--ink-3); border-radius:2px;
+  padding:4px 10px; font-family:var(--font-serif); font-size:12px; cursor:pointer;
+}
+.dock .go:hover{color:var(--paper); background:var(--ink); border-color:var(--ink)}
+
+/* ---------- 拖拽层 ---------- */
+.goo-layer{position:fixed; inset:0; pointer-events:none; z-index:70}
+#trail{position:fixed; inset:0; z-index:59; pointer-events:none}
+.seam{position:fixed; top:0; bottom:0; width:2px; z-index:58; pointer-events:none; opacity:0;
+  background:linear-gradient(180deg, transparent, var(--cin), transparent);
+  transition:opacity .2s}
+.toast{
+  position:fixed; left:50%; bottom:28px; transform:translate(-50%, 14px); z-index:80;
+  background:var(--ink); color:var(--paper); padding:8px 16px; border-radius:2px;
+  font-family:var(--font-serif); font-size:12px; letter-spacing:.1em; opacity:0;
+  transition:opacity .22s var(--ease), transform .22s var(--ease); pointer-events:none;
+}
+.toast.is-show{opacity:1; transform:translate(-50%,0)}
+
+/* ---------- 墨案（深色） ---------- */
+body.th-ink{
+  --paper:#171512; --paper-2:#1d1a16; --paper-3:#241f1a;
+  --ink:#ece4d4; --ink-2:#cfc6b4; --ink-3:#a89e8b; --ink-4:#7d7466;
+  --cin:#c05a44; --cin-deep:#d07660; --bam:#7d9b7f; --line:rgba(236,228,212,.14); --line-2:rgba(236,228,212,.26);
+}
+body.th-ink .seal{background:var(--cin); color:#171512}
+body.th-ink .doc.is-ghost{background:#241f1a}
+
+/* ---------- 申报 ---------- */
+.pane.is-collapsed{display:none}
+@media (prefers-reduced-motion: reduce){
+  *{transition-duration:.01ms !important; animation-duration:.01ms !important}
+}
+@media (max-width: 900px){
+  .panes{grid-template-columns:1fr !important; grid-auto-rows:minmax(300px, 1fr); overflow:auto}
+  .top{padding:14px 16px 10px; gap:12px; flex-wrap:wrap}
+  .hint{display:none}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <div class="seal" aria-hidden="true">四時書案</div>
+      <div class="titles">
+        <h1>四时书案</h1>
+        <p>把文书从此案拖到彼案，即投入那场对话</p>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <div class="tools" role="toolbar" aria-label="案布局">
+      <button class="btn" data-cols="2" aria-pressed="true">双案</button>
+      <button class="btn" data-cols="3" aria-pressed="false">三案</button>
+      <button class="btn" data-cols="4" aria-pressed="false">四案</button>
+      <button class="btn ghost" id="theme" aria-pressed="false">墨案</button>
+      <button class="btn ghost" id="fold" aria-pressed="false">收案</button>
+      <span class="hint">拖拽时看案缝的粘滞</span>
+    </div>
+  </header>
+
+  <main class="desk">
+    <div class="panes" id="panes" style="--n:2"></div>
+  </main>
+</div>
+
+<svg class="goo-layer" id="goo" aria-hidden="true">
+  <defs>
+    <filter id="gooey" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="9" result="blur" />
+      <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7" result="goo" />
+      <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+    </filter>
+  </defs>
+  <g filter="url(#gooey)" opacity="0">
+    <circle id="gooMain" r="16" fill="#26221d" />
+    <circle id="gooTrail" r="12" fill="#26221d" />
+    <circle id="gooNeck" r="9" fill="#26221d" />
+  </g>
+</svg>
+<canvas id="trail" aria-hidden="true"></canvas>
+<div class="seam" id="seam" aria-hidden="true"></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ============ 数据 ============ */
+  var CASES = [
+    {
+      id: 's1', name: '壹案', title: '国风多对话拖拽工作台', meta: '5 分钟前 · live',
+      docs: [{ id: 'd11', name: '书案交互稿.md', kind: 'MD' }, { id: 'd12', name: '拖拽边界演示.mp4', kind: '视频' }],
+      msgs: [
+        { who: 'user', name: '你', text: '在对话里拖文件到另一场对话，边界要有粘滞感，别像普通拖放那么脆。' },
+        { who: 'assistant', name: '助手', text: '可以。把案缝做成一道"墨桥"：文书接近时减速、被拉出细颈，跨过去再断开，断口留一圈墨晕。' },
+        { who: 'user', name: '你', text: '拖尾也要有，像毛笔扫过去留下的飞白。' }
+      ]
+    },
+    {
+      id: 's2', name: '贰案', title: '小组讨论：书案怎么分工', meta: '12 分钟前 · live',
+      docs: [{ id: 'd21', name: '分组表.xlsx', kind: '表格' }, { id: 'd22', name: '讨论纪要.md', kind: 'MD' }],
+      msgs: [
+        { who: 'user', name: '你', text: '这篇纪要里第三节的结论，和肆案那份风险评估有点对不上。' },
+        { who: 'assistant', name: '助手', text: '我核了一遍：纪要写"风险可接受"，评估里是"中风险，需复核"。要我把评估摘要投到这场对话吗？' },
+        { who: 'user', name: '你', text: '投过来，顺便标一下冲突段落。' }
+      ]
+    },
+    {
+      id: 's3', name: '叁案', title: '课件：宋人书案的秩序', meta: '1 小时前',
+      docs: [{ id: 'd31', name: '宋画中的案.pdf', kind: 'PDF' }],
+      msgs: [
+        { who: 'user', name: '你', text: '帮我把"一案一题、题在右上"这条改成讲义里的说法。' },
+        { who: 'assistant', name: '助手', text: '改好了：一纸一题，题记居右上，空处留白，不压正文。' }
+      ]
+    },
+    {
+      id: 's4', name: '肆案', title: '雏燕 · 风险评估', meta: '昨天',
+      docs: [{ id: 'd41', name: '雏燕-风险评估.docx', kind: '文档' }, { id: 'd42', name: '数据来源.csv', kind: 'CSV' }],
+      msgs: [
+        { who: 'user', name: '你', text: '结论写短一点，只留两段。' },
+        { who: 'assistant', name: '助手', text: '已压到两段：一段给风险等级，一段给复核建议。' }
+      ]
+    }
+  ];
+
+  var panesEl = document.getElementById('panes');
+  var toastEl = document.getElementById('toast');
+  var seamEl = document.getElementById('seam');
+  var gooGroup = document.querySelector('#goo g');
+  var gooMain = document.getElementById('gooMain');
+  var gooTrail = document.getElementById('gooTrail');
+  var gooNeck = document.getElementById('gooNeck');
+  var canvas = document.getElementById('trail');
+  var ctx2d = canvas.getContext('2d');
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  var state = { n: 2, folded: false, theme: false, active: CASES.slice() };
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function render() {
+    var list = state.active.slice(0, state.n);
+    panesEl.style.setProperty('--n', state.n);
+    panesEl.innerHTML = list.map(function (c, i) {
+      return '' +
+        '<article class="pane" data-case="' + c.id + '" data-live>' +
+          '<header class="pane-head">' +
+            '<span class="pane-id">' + esc(c.name) + '</span>' +
+            '<span class="pane-title">' + esc(c.title) + '</span>' +
+            '<span class="pane-meta"><span class="live">●</span> ' + esc(c.meta) + '</span>' +
+          '</header>' +
+          '<div class="thread" tabindex="0" aria-label="' + esc(c.name) + '的对话">' +
+            c.msgs.map(function (m) {
+              return '<div class="msg ' + m.who + '">' +
+                '<span class="who" aria-hidden="true">' + (m.who === 'user' ? '我' : '墨') + '</span>' +
+                '<div class="bubble"><div class="name">' + esc(m.name) + '</div>' +
+                '<div class="text">' + esc(m.text) + '</div></div></div>';
+            }).join('') +
+          '</div>' +
+          '<div class="bag" data-bag="' + c.id + '">' +
+            '<div class="bag-head"><b>文袋</b><span>' + c.docs.length + ' 件</span></div>' +
+            '<div class="docs">' + c.docs.map(function (d) {
+              return '<button class="doc" type="button" data-doc="' + d.id + '" data-from="' + c.id + '" ' +
+                'aria-label="' + esc(d.name) + '，可拖到其他案">' +
+                '<span class="glyph" aria-hidden="true">文</span>' + esc(d.name) +
+                '<span class="kind">' + esc(d.kind) + '</span></button>';
+            }).join('') + '</div>' +
+          '</div>' +
+          '<div class="dock"><input type="text" placeholder="写给' + esc(c.name) + '…" aria-label="' + esc(c.name) + '输入框" />' +
+            '<button class="go" type="button">呈</button></div>' +
+        '</article>';
+    }).join('');
+    requestAnimationFrame(layoutDots);
+  }
+
+  /* ============ 拖拽 ============ */
+  var drag = null;       // { docEl, doc, from, ghost, w, h, x, y, tx, ty, lastT }
+  var trail = [];        // {x,y,r,a}
+  var seamXs = [];
+
+  function layoutDots() {
+    var panes = panesEl.querySelectorAll('.pane');
+    seamXs = [];
+    for (var i = 0; i < panes.length - 1; i++) {
+      var a = panes[i].getBoundingClientRect();
+      var b = panes[i + 1].getBoundingClientRect();
+      seamXs.push((a.right + b.left) / 2);
+    }
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+
+  function nearestSeam(x) {
+    var best = null;
+    for (var i = 0; i < seamXs.length; i++) {
+      var d = Math.abs(x - seamXs[i]);
+      if (best === null || d < best.d) best = { d: d, x: seamXs[i] };
+    }
+    return best;
+  }
+
+  function paneAt(x, y) {
+    var el = document.elementFromPoint(x, y);
+    if (!el) return null;
+    var pane = el.closest ? el.closest('.pane') : null;
+    return pane;
+  }
+
+  function beginDrag(e, docEl) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    var rect = docEl.getBoundingClientRect();
+    var doc = { id: docEl.dataset.doc, name: docEl.textContent.replace(/\s+/g, ' ').trim() };
+    drag = {
+      docEl: docEl, doc: doc, from: docEl.dataset.from,
+      w: rect.width, h: rect.height,
+      x: rect.left + rect.width / 2, y: rect.top + rect.height / 2,
+      vx: 0, vy: 0, lastX: rect.left + rect.width / 2, lastY: rect.top + rect.height / 2, t: performance.now()
+    };
+    var ghost = docEl.cloneNode(true);
+    ghost.className = 'doc is-ghost';
+    ghost.style.width = rect.width + 'px';
+    ghost.style.left = rect.left + 'px';
+    ghost.style.top = rect.top + 'px';
+    ghost.removeAttribute('data-doc');
+    document.body.appendChild(ghost);
+    drag.ghost = ghost;
+    drag.offX = rect.width / 2;
+    drag.offY = rect.height / 2;
+    drag.baseLeft = rect.left;
+    drag.baseTop = rect.top;
+    docEl.classList.add('is-drag');
+    try { docEl.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+    gooGroup.style.opacity = '1';
+    moveGhost(drag.x, drag.y);
+    e.preventDefault();
+  }
+
+  function moveGhost(x, y) {
+    if (!drag) return;
+    var nx = x - drag.offX;
+    var ny = y - drag.offY;
+    drag.ghost.style.left = nx + 'px';
+    drag.ghost.style.top = ny + 'px';
+    drag.ghost.style.transform = 'rotate(' + (drag.vx * 0.8).toFixed(2) + 'deg) scale(1.03)';
+  }
+
+  function onMove(e) {
+    if (!drag) return;
+    var now = performance.now();
+    var dt = Math.max(8, now - drag.t);
+    var dx = e.clientX - drag.x;
+    var dy = e.clientY - drag.y;
+    var near = nearestSeam(e.clientX);
+    var x = e.clientX;
+    var y = e.clientY;
+
+    /* 粘滞：接近案缝时把光标吸慢、让影子被拉长 */
+    if (near && near.d < 46) {
+      var pull = 1 - near.d / 46;                 // 0..1
+      var slow = 1 - 0.55 * Math.pow(pull, 1.6);  // 越近越慢
+      x = drag.x + dx * slow;
+      y = drag.y + dy * slow;
+      drag.ghost.classList.add('is-near');
+      seamEl.style.opacity = (0.25 + 0.7 * pull).toFixed(2);
+      seamEl.style.left = (near.x - 1) + 'px';
+    } else {
+      drag.ghost.classList.remove('is-near');
+      seamEl.style.opacity = '0';
+    }
+
+    drag.vx = (x - drag.lastX) / dt * 14;
+    drag.lastX = x; drag.lastY = y;
+    drag.x = x; drag.y = y; drag.t = now;
+    moveGhost(x, y);
+
+    /* 墨球跟随 */
+    gooMain.setAttribute('cx', x); gooMain.setAttribute('cy', y);
+    gooTrail.setAttribute('cx', (x - drag.vx * 3)); gooTrail.setAttribute('cy', y - (y - drag.lastY) * 1.2);
+    var neck = near ? Math.max(0, Math.min(1, 1 - near.d / 46)) : 0;
+    gooNeck.setAttribute('cx', near ? (x + near.x) / 2 : x);
+    gooNeck.setAttribute('cy', y);
+    gooNeck.setAttribute('r', (9 + 14 * neck).toFixed(1));
+    gooGroup.style.opacity = String(0.55 + 0.35 * neck);
+
+    /* 落点高亮 */
+    var pane = paneAt(x, y);
+    Array.prototype.forEach.call(panesEl.querySelectorAll('.pane'), function (p) {
+      p.classList.toggle('is-target', p === pane && p.dataset.case !== drag.from);
+    });
+
+    /* 拖尾 */
+    if (!reduce) {
+      trail.push({ x: x - drag.ghost.offsetWidth / 2, y: y, r: 13 + Math.min(12, Math.abs(drag.vx) * 2), a: 0.22 });
+      if (trail.length > 90) trail.shift();
+    }
+  }
+
+  function endDrag(cancelled) {
+    if (!drag) return;
+    var pane = cancelled ? null : paneAt(drag.x, drag.y);
+    var target = pane && pane.dataset.case;
+    var docEl = drag.docEl;
+    var ghost = drag.ghost;
+
+    if (target && target !== drag.from) {
+      moveDoc(drag.from, target, drag.doc.id);
+      toast('《' + drag.doc.name + '》已投入 ' + caseName(target));
+      inkStamp(drag.x, drag.y);
+    } else if (!cancelled) {
+      toast('未过案缝，文书留在原案');
+    }
+
+    ghost.remove();
+    docEl.classList.remove('is-drag');
+    Array.prototype.forEach.call(panesEl.querySelectorAll('.pane'), function (p) { p.classList.remove('is-target'); });
+    gooGroup.style.opacity = '0';
+    seamEl.style.opacity = '0';
+    drag = null;
+  }
+
+  function inkStamp(x, y) {
+    var ring = document.createElement('div');
+    ring.style.cssText = 'position:fixed;left:' + (x - 18) + 'px;top:' + (y - 18) + 'px;width:36px;height:36px;' +
+      'border:1px solid rgba(166,61,47,.55);border-radius:50%;z-index:66;pointer-events:none;' +
+      'transition:transform .5s cubic-bezier(.22,.61,.36,1),opacity .5s;';
+    document.body.appendChild(ring);
+    requestAnimationFrame(function () {
+      ring.style.transform = 'scale(2.4)';
+      ring.style.opacity = '0';
+    });
+    setTimeout(function () { ring.remove(); }, 600);
+  }
+
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('is-show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () { toastEl.classList.remove('is-show'); }, 1900);
+  }
+
+  function caseName(id) {
+    for (var i = 0; i < CASES.length; i++) if (CASES[i].id === id) return CASES[i].name;
+    return '另一案';
+  }
+
+  function moveDoc(fromId, toId, docId) {
+    var from = null, doc = null;
+    state.active.forEach(function (c) {
+      if (c.id === fromId) {
+        from = c;
+        var k = c.docs.findIndex(function (d) { return d.id === docId; });
+        if (k >= 0) doc = c.docs.splice(k, 1)[0];
+      }
+    });
+    var to = state.active.find(function (c) { return c.id === toId; });
+    if (!to || !doc) return;
+    to.docs.unshift(doc);
+    render();
+  }
+
+  /* ============ 涂绘 ============ */
+  function paint(t) {
+    ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+    if (trail.length) {
+      for (var i = 0; i < trail.length; i++) {
+        var p = trail[i];
+        p.a *= 0.94;
+        p.y += 0.35;
+        if (p.a < 0.01) continue;
+        ctx2d.beginPath();
+        ctx2d.fillStyle = 'rgba(38,34,29,' + p.a.toFixed(3) + ')';
+        ctx2d.arc(p.x, p.y, p.r * (0.35 + p.a * 2.6), 0, Math.PI * 2);
+        ctx2d.fill();
+      }
+      trail = trail.filter(function (p) { return p.a >= 0.01; });
+    }
+    requestAnimationFrame(paint);
+  }
+
+  /* ============ 交互绑定 ============ */
+  panesEl.addEventListener('pointerdown', function (e) {
+    var doc = e.target.closest && e.target.closest('.doc');
+    if (doc) beginDrag(e, doc);
+  });
+  window.addEventListener('pointermove', onMove, { passive: true });
+  window.addEventListener('pointerup', function () { endDrag(false); });
+  window.addEventListener('pointercancel', function () { endDrag(true); });
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && drag) endDrag(true);
+  });
+
+  /* 键盘：Tab 到文书，按方向键/回车把它送到下一案 */
+  panesEl.addEventListener('keydown', function (e) {
+    var doc = e.target.closest && e.target.closest('.doc');
+    if (!doc) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      var from = doc.dataset.from;
+      var idx = state.active.findIndex(function (c) { return c.id === from; });
+      var nxt = state.active[(idx + 1) % state.active.length];
+      if (nxt && nxt.id !== from) {
+        var name = doc.textContent.replace(/\s+/g, ' ').trim();
+        moveDoc(from, nxt.id, doc.dataset.doc);
+        toast('《' + name + '》已投入 ' + nxt.name + '（键盘）');
+      }
+    }
+  });
+
+  document.querySelectorAll('[data-cols]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      state.n = Number(b.dataset.cols);
+      document.querySelectorAll('[data-cols]').forEach(function (x) {
+        x.setAttribute('aria-pressed', String(x === b));
+      });
+      render();
+    });
+  });
+  document.getElementById('theme').addEventListener('click', function (e) {
+    document.body.classList.toggle('th-ink');
+    e.currentTarget.setAttribute('aria-pressed', String(document.body.classList.contains('th-ink')));
+  });
+  document.getElementById('fold').addEventListener('click', function (e) {
+    state.folded = !state.folded;
+    panesEl.style.gridTemplateColumns = state.folded ? '1fr' : 'repeat(' + state.n + ', minmax(0,1fr))';
+    e.currentTarget.setAttribute('aria-pressed', String(state.folded));
+    requestAnimationFrame(layoutDots);
+  });
+  window.addEventListener('resize', layoutDots);
+
+  /* 输入框回车：本地回一句，证明它"活着" */
+  panesEl.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    var input = e.target;
+    if (!input || input.tagName !== 'INPUT') return;
+    var text = input.value.trim();
+    if (!text) return;
+    var pane = input.closest('.pane');
+    var c = state.active.find(function (x) { return x.id === pane.dataset.case; });
+    if (!c) return;
+    c.msgs.push({ who: 'user', name: '你', text: text });
+    c.msgs.push({ who: 'assistant', name: '助手', text: '收到，先记在这案的文袋里；跨案的材料我可以从案缝递过去。' });
+    input.value = '';
+    render();
+    var t = panesEl.querySelector('.pane[data-case="' + c.id + '"] .thread');
+    if (t) t.scrollTop = t.scrollHeight;
+  });
+
+  /* 键盘纵览 */
+  requestAnimationFrame(function () {
+    render();
+    requestAnimationFrame(paint);
+    /* 演示位姿：?pose=drag 直接摆出拖拽中的画面，便于截图 */
+    if (/[?&]pose=drag/.test(location.search)) {
+      setTimeout(function () {
+        var doc = panesEl.querySelector('.doc');
+        if (!doc) return;
+        var r = doc.getBoundingClientRect();
+        var fake = { pointerType: 'mouse', button: 0, clientX: r.left + 8, clientY: r.top + 8, preventDefault: function () {}, pointerId: 1 };
+        beginDrag(fake, doc);
+        setTimeout(function () {
+          var panes = panesEl.querySelectorAll('.pane');
+          var target = panes[1] ? panes[1].getBoundingClientRect() : panes[0].getBoundingClientRect();
+          var seam = seamXs[0] || target.left;
+          var x0 = r.left + r.width / 2;
+          var y0 = r.top + r.height / 2;
+          var steps = 14;
+          var i = 0;
+          (function tick() {
+            i += 1;
+            var t = i / steps;
+            var e = t * t * (3 - 2 * t);
+            onMove({ clientX: x0 + (seam - 8 - x0) * e, clientY: y0 + (target.top + target.height * 0.5 - y0) * e });
+            if (i < steps) setTimeout(tick, 16);
+          })();
+        }, 60);
+      }, 120);
+    }
+  });
+})();
+</script>
+</body>
+</html>

@@ -133,3 +133,14 @@ skill/
 ## License
 
 MIT
+
+## 演示 · 纯 HTML 版
+
+想先看交互与观感（不装插件）：直接打开 `demo/sishi-desk.html`。
+
+- 双案 / 三案 / 四案切换，墨案深色，收案折叠
+- 文书跨案拖拽：墨球粘连、案缝吸附减速、拖尾飞白、落点高亮、投入提示
+- 键盘可替代：Tab 到文书，Enter 送到下一案
+- 地址加 `?pose=drag` 可摆出拖拽中的定格，方便截图
+
+截图：`docs/screenshots/demo-desk.png`、`docs/screenshots/demo-drag.png`
