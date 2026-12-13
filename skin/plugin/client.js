@@ -198,6 +198,12 @@ window.__ModuleLoader__.load({
         useEffect(() => {
           if (!open) return undefined;
           const svc = ctx && ctx.sessions;
+          window.__sdPanes = {
+            keys: svc ? Object.keys(svc).slice(0, 24) : null,
+            hasRetain: !!(svc && typeof svc.retain === 'function'),
+            hasList: !!(svc && svc.list),
+            listKeys: svc && svc.list && svc.list.getSnapshot ? Object.keys(svc.list.getSnapshot() || {}) : null,
+          };
           if (!svc || typeof svc.using !== 'function' || rows.length === 0) return undefined;
           let cancelled = false;
           (async () => {
