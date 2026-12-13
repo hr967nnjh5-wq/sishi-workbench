@@ -1,0 +1,7 @@
+# 四时书案：把 DSH Web 界面换成宣纸与墨
+#
+# 安装（桌面端）：设置 → 插件 → 安装本地插件 → 选这个目录
+# 安装（profile 层）：见 README 的 "手动挂载"
+- insert:
+    - id: sishi-skin
+      name: '@sishi/dsh-skin'

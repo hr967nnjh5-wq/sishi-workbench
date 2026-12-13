@@ -1,0 +1,22 @@
+{
+  "name": "@sishi/dsh-skin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "四时书案 · DSH Web 换皮肤：宣纸、墨、朱砂、宋体标题与案头细线。",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": ["index.js", "client.js", "cordis.patch.yml", "locale/*.json", "docs", "icon.svg"],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-client-ui-conversation"]
+    }
+  }
+}

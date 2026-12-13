@@ -1,0 +1,201 @@
+@import url("./tokens.css");
+
+/* ==========================================================================
+   四时书案 · DSH 换皮肤（视觉层）
+   不改布局、不加交互：令牌改色 + 一层宣纸乘色 + 纤维纹 + 宋体标题 + 朱印。
+   宿主把大量底色写成了字面量（#fff / #f9fafb），因此不逐个覆盖，而是用
+   一层 mix-blend-mode: multiply 的纸色把整页"染"成宣纸，再靠令牌把
+   字色、朱砂、界栏换成墨与印色。
+   ========================================================================== */
+
+/* ---- 1. 令牌：墨、朱、竹青（宿主在 body 上定义，故必须带 !important） -- */
+body {
+  --dsw-alias-label-primary: #26221d !important;
+  --dsw-alias-label-secondary: #564e43 !important;
+  --dsw-alias-label-tertiary: #7d7264 !important;
+  --dsw-alias-label-dimmed: #9c9184 !important;
+  --dsw-alias-label-caption: #7d7264 !important;
+  --dsw-alias-label-primary-foreground: #fff8ec !important;
+
+  --dsw-alias-brand-primary: #a63d2f !important;
+  --dsw-alias-link: #9c3a2c !important;
+  --dsw-alias-button-primary-fill: #a63d2f !important;
+  --dsw-alias-button-primary-hover: #b84735 !important;
+  --dsw-alias-state-error-primary: #9e3b3b !important;
+  --dsw-alias-state-success-primary: #4f6b52 !important;
+  --dsw-alias-state-success-tertiary: #e3e9dd !important;
+  --dsw-alias-state-warn-primary: #a8792c !important;
+  --dsw-alias-state-warn-tertiary: #f2e6cd !important;
+  --dsw-alias-state-idle-primary: #9c9184 !important;
+
+  --dsw-alias-border-l1: rgba(38, 34, 29, 0.10) !important;
+  --dsw-alias-border-l2: rgba(38, 34, 29, 0.17) !important;
+  --dsw-alias-border-l3: rgba(38, 34, 29, 0.25) !important;
+  --dsw-alias-border-l4: rgba(38, 34, 29, 0.34) !important;
+
+  --dsw-alias-interactive-bg-hover: rgba(38, 34, 29, 0.05) !important;
+  --dsw-alias-interactive-bg-active: rgba(166, 61, 47, 0.10) !important;
+  --dsw-alias-button-ghost-active-fill: rgba(166, 61, 47, 0.09) !important;
+  --dsw-alias-button-ghost-active-border: rgba(166, 61, 47, 0.30) !important;
+  --dsw-alias-button-tool-bar-fill: transparent !important;
+  --dsw-alias-button-tool-bar-hover: rgba(38, 34, 29, 0.06) !important;
+  --dsw-alias-scrollbar-bg-l2: rgba(38, 34, 29, 0.07) !important;
+  --dsw-alias-scrollbar-hover-l2: rgba(38, 34, 29, 0.18) !important;
+  --dsw-alias-markdown-inline-code: rgba(166, 61, 47, 0.10) !important;
+  --dsw-alias-markdown-tag: rgba(79, 107, 82, 0.15) !important;
+  --dsw-alias-toast-bg: #2c2620 !important;
+  --dsw-alias-toast-label: #f7f2e7 !important;
+  --dsw-alias-toast-action: #e8b96a !important;
+  --dsw-alias-tooltip-bg: #2c2620 !important;
+  --dsw-alias-tooltip-key-bg: rgba(247, 242, 231, 0.12) !important;
+
+  /* 宋版书方正，圆角收小 */
+  --dsw-radius-xs: 2px !important;
+  --dsw-radius-sm: 3px !important;
+  --dsw-radius-md: 4px !important;
+  --dsw-radius-lg: 6px !important;
+  --dsw-radius-xl: 8px !important;
+  --dsw-radius-panel: 6px !important;
+  --dsw-corner-shape: none !important;
+  --dsw-focus-ring-width: 1px !important;
+
+  --sishi-serif: "Songti SC", "STSong", "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
+
+  /* 宿主把品牌蓝写成了字面量别名，逐个接管 */
+  --dsw-alias-button-info-fill: #a63d2f !important;
+  --dsw-alias-state-business-primary: #a63d2f !important;
+  --dsw-alias-brand-primary-new-colorprimary-new-color: #a63d2f !important;
+  --dsw-specific-sidebar-right-flash: rgba(166, 61, 47, 0.35) !important;
+  --dsw-alias-label-deep-diving: #8f3427 !important;
+  --dsw-alias-label-deep-diving-shimmer: #b8503c !important;
+}
+
+/* ---- 2. 宣纸：一层乘色的纸，压住所有字面量白底 ------------------------ */
+html, body {
+  background-color: #f6f1e6 !important;
+}
+
+#sishi-paper {
+  position: fixed;
+  inset: 0;
+  z-index: 2147482000;
+  pointer-events: none;
+  background-color: #f6f1e6;
+  mix-blend-mode: multiply;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+/* 宿主仍有少量字面量白底时，可把上面这层的 opacity 调到 0.5 补一层纸色 */
+
+/* 纤维纹：极细的经纬，不抢内容 */
+#sishi-grain {
+  position: fixed;
+  inset: 0;
+  z-index: 2147482001;
+  pointer-events: none;
+  opacity: 0.42;
+  mix-blend-mode: multiply;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(122, 100, 68, 0.05) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(122, 100, 68, 0.035) 0 1px, transparent 1px 4px);
+}
+
+/* ---- 3. 标题与引文：宋体、墨色 ---------------------------------------- */
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--sishi-serif);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: #211d18;
+}
+
+[class*="_title"], [class*="_heading"], [class*="_Title"] {
+  font-family: var(--sishi-serif);
+  letter-spacing: 0.01em;
+}
+
+blockquote {
+  font-family: var(--sishi-serif);
+  color: #4a4238;
+  border-left: 2px solid rgba(166, 61, 47, 0.45);
+  padding-left: 0.9em;
+  background: linear-gradient(90deg, rgba(166, 61, 47, 0.05), transparent 72%);
+}
+
+hr {
+  border: 0;
+  border-top: 1px solid rgba(38, 34, 29, 0.17);
+}
+
+/* 焦点：细朱边，而不是蓝光圈 */
+:focus-visible {
+  outline: 1px solid rgba(166, 61, 47, 0.55) !important;
+  outline-offset: 2px;
+}
+
+/* ---- 4. 案头：侧栏底部朱印 ------------------------------------------- */
+[class*="_sidebarCol"] {
+  position: relative;
+}
+
+/* 朱印默认关闭：侧栏底部是账号入口，盖上就挡操作。
+   想开：document.body.dataset.sishiSeal = "1" */
+#sishi-seal { display: none; }
+body[data-sishi-seal] #sishi-seal {
+  display: block;
+  position: fixed;
+  left: 16px;
+  bottom: 14px;
+  z-index: 2147482002;
+  pointer-events: none;
+  writing-mode: vertical-rl;
+  font-family: var(--sishi-serif);
+  font-size: 15px;
+  line-height: 1.05;
+  letter-spacing: 0.14em;
+  color: #fbf6ea;
+  background: #a63d2f;
+  padding: 7px 5px 5px;
+  border-radius: 2px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 2px 8px rgba(120, 40, 25, 0.18);
+  opacity: 0.9;
+}
+
+/* ---- 5. 滚动条：细、暖 ----------------------------------------------- */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(38, 34, 29, 0.20) transparent;
+}
+
+/* ---- 6. 墨夜：深色模式退成墨底，不硬套白纸 --------------------------- */
+body[data-ds-dark-theme] #sishi-paper {
+  background-color: #201d19;
+  mix-blend-mode: multiply;
+}
+
+body[data-ds-dark-theme] #sishi-grain {
+  opacity: 0.3;
+  mix-blend-mode: soft-light;
+}
+
+body[data-ds-dark-theme] {
+  --dsw-alias-label-primary: #ece4d6 !important;
+  --dsw-alias-label-secondary: #c3b7a5 !important;
+  --dsw-alias-brand-primary: #c9715f !important;
+  --dsw-alias-link: #d78a76 !important;
+}
+
+body[data-ds-dark-theme] h1,
+body[data-ds-dark-theme] h2,
+body[data-ds-dark-theme] h3,
+body[data-ds-dark-theme] [class*="_title"] {
+  color: #efe7d8;
+}
+
+/* ---- 7. 尊重减弱动效 -------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
