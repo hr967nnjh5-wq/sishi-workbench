@@ -13,7 +13,7 @@ def sub1(s, old, new, tag):
 # ---------- 1. renderer: export ScopeBindingProvider ----------
 p = ROOT / "dsh-client-ui-renderer/lib/client.js"
 s = read(p)
-if "ScopeBindingProvider" not in s.split("exports.SlotRegistry")[0]:
+if "exports.ScopeBindingProvider=" not in s:
     s = sub1(s, "exports.SlotRegistry=", "exports.ScopeBindingProvider=ScopeBindingProvider;exports.SlotRegistry=", "renderer export")
     write(p, s)
 print("renderer ok")

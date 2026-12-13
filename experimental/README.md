@@ -1,26 +1,46 @@
-# 旁路实验：在宿主层做「双案并置」
+# 旁路实验：宿主层「多案并置」（可运行原型）
 
-这是 2026-12-13 的一次验证性实验，**没有进入插件、也没有动你正在用的 DSH**。
-只在解包副本 `D:\dsh-table\asar\app\dsh` 上打了补丁，用完已还原。
+2026-12-13 的验证结果：**并置与真实对话渲染都能跑通**，做法是直接替换宿主三个客户端 bundle。
 
-## 改了哪三处（副本内）
-1. `dsh-client-ui-renderer/lib/client.js` — 导出 `ScopeBindingProvider`。
-2. `dsh-client-ui-session/lib/client.js` — `globalThis.__dshPanesSession = service`，把会话服务暴露出来。
-3. `dsh-client-ui-layout/lib/client.js` — 把 `MainPanel` 换成 pane host：
-   顶部一条「并案 N」工具条 + 一个下拉；每案一个 `section.sd-pane`，
-   内部用 `ScopeBindingProvider` 绑定会话后渲染 `main` 槽。
+## 改了什么
 
-补丁脚本：`patch-panes.py`（幂等，跑在副本上）。
+| 文件 | 改动 |
+|---|---|
+| `dsh-client-ui-renderer/lib/client.js` | 导出 `ScopeBindingProvider`（原本只内部用） |
+| `dsh-client-ui-session/lib/client.js` | 1) `globalThis.__dshPanesSession` 暴露会话服务；2) `bindingSource()` 放弃严格 identity 校验，改为按 sessionId 现场物化（`sessions.binding(sid)`，失败则 `absent`） |
+| `dsh-client-ui-layout/lib/client.js` | `MainPanel` 换成 `SdPanesHost`：`.sd-panes > .sd-panes-bar(并案提示 + 下拉) + .sd-panes-row(每案一栏)`；每案 `ScopeBindingProvider` + `renderSlot('main')`；`curId = __dshPanesSession.current.value.key`；初案自动取当前会话 |
 
-## 实测结果（1264×805）
-- 单案：964px 宽，真实对话（消息、输入框）完整渲染 ✅
-- 并两案：478 + 478 两列 ✅
-- 第二案绑定失败时显示「此案尚无对话」——因为 ui-session 的 `sourceFor()` 只对
-  「已在本控制器里物化」的会话给出 binding，其它会话会抛
-  `ui-session: Session reference is not active in this Controller`。
+补丁脚本：`patch-panes.py`（三步基础补丁）；完整成品在 `bundle/{layout,session,renderer}/client.js`，直接覆盖同名文件即可。
 
-## 结论
-宿主确实能被接管，并置布局本身可行；**卡点不在布局，在会话控制器**：
-一个 `UiSession` 只发布一个 main 视图，别的会话拿不到 binding。
-要真正「几个对话同时活着」，需要上游给多面板控制器（或让插件能自建
-`UiSession` 实例），这不是插件层能绕的。
+## 实测（1264×805 / 3082×1747）
+
+- 单案 964×766，真实对话（消息流、输入框、加载更早）在 pane 内渲染
+- 并两案 `443px 443px`，两案各自一个 `[data-slot=main]`，各自渲染完整对话界面（含输入器）
+- 三案 `293×3` 也成立
+- 下拉只列可绑定的会话；选空工作区的会话会显示「选择工作区」——这是会话按工作区隔离的正常行为，不是 pane 的 bug
+
+## 已知限制
+
+1. 会话按工作区隔离：副栏里的会话若属于未激活的工作区，只会渲染工作区选择空态。
+2. 改的是压缩过的 bundle，脆；升级 DSH 会覆盖，需重打。
+3. 没有做拖拽投递、没有跨案拖文件——本次只验证「同时显示 + 各自可交互」。
+4. MainPanel 包了 try/catch，出错写 `window.__paneErr`，页面会静默不渲染（便于排障，不便于日用）。
+
+## 试用（务必先备份）
+
+```bash
+# 1. 备份并解包
+cd "<DSH安装目录>/resources"
+cp app.asar app.asar.bak
+npx @electron/asar extract app.asar app      # 或已有 app 目录则跳过
+mv app.asar app.asa                          # 让 Electron 优先用 app/ 目录
+
+# 2. 覆盖三个 bundle
+cp bundle/layout/client.js   app/dsh/node_modules/@deepseek-ai/dsh-client-ui-layout/lib/client.js
+cp bundle/session/client.js  app/dsh/node_modules/@deepseek-ai/dsh-client-ui-session/lib/client.js
+cp bundle/renderer/client.js app/dsh/node_modules/@deepseek-ai/dsh-client-ui-renderer/lib/client.js
+
+# 3. 重启 DSH；回滚：删 app/、把 app.asa 改回 app.asar
+```
+
+风险自负：这不是插件，属于改宿主。卸载/升级 DSH 前请还原。
