@@ -305,6 +305,7 @@ body.th-ink .doc.is-ghost{background:#241f1a}
   /* ============ 拖拽 ============ */
   var drag = null;       // { docEl, doc, from, ghost, w, h, x, y, tx, ty, lastT }
   var trail = [];        // {x,y,r,a}
+  var frozen = false;    // 定格（截图用）
   var seamXs = [];
 
   function layoutDots() {
@@ -419,8 +420,9 @@ body.th-ink .doc.is-ghost{background:#241f1a}
 
     /* 拖尾 */
     if (!reduce) {
-      trail.push({ x: x - drag.ghost.offsetWidth / 2, y: y, r: 13 + Math.min(12, Math.abs(drag.vx) * 2), a: 0.22 });
-      if (trail.length > 90) trail.shift();
+      trail.push({ x: x - drag.ghost.offsetWidth / 2, y: y, r: 14 + Math.min(14, Math.abs(drag.vx) * 2), a: 0.34 });
+      trail.push({ x: x - drag.ghost.offsetWidth / 2 - (x - drag.lastX) * 0.4, y: y - (y - drag.lastY) * 0.4, r: 10 + Math.min(10, Math.abs(drag.vx)), a: 0.26 });
+      if (trail.length > 140) trail.shift();
     }
   }
 
@@ -490,15 +492,25 @@ body.th-ink .doc.is-ghost{background:#241f1a}
   /* ============ 涂绘 ============ */
   function paint(t) {
     ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+    if (frozen) {
+      trail.forEach(function (p) {
+        p.a = Math.max(p.a, 0.2);
+        ctx2d.beginPath();
+        ctx2d.fillStyle = 'rgba(38,34,29,' + p.a.toFixed(3) + ')';
+        ctx2d.arc(p.x, p.y, Math.max(1, p.r * (0.45 + p.a * 2.4)), 0, Math.PI * 2);
+        ctx2d.fill();
+      });
+      return;
+    }
     if (trail.length) {
       for (var i = 0; i < trail.length; i++) {
         var p = trail[i];
-        p.a *= 0.94;
+        p.a *= 0.965;
         p.y += 0.35;
         if (p.a < 0.01) continue;
         ctx2d.beginPath();
         ctx2d.fillStyle = 'rgba(38,34,29,' + p.a.toFixed(3) + ')';
-        ctx2d.arc(p.x, p.y, p.r * (0.35 + p.a * 2.6), 0, Math.PI * 2);
+        ctx2d.arc(p.x, p.y, Math.max(1, p.r * (0.45 + p.a * 2.4)), 0, Math.PI * 2);
         ctx2d.fill();
       }
       trail = trail.filter(function (p) { return p.a >= 0.01; });
@@ -599,7 +611,7 @@ body.th-ink .doc.is-ghost{background:#241f1a}
             var t = i / steps;
             var e = t * t * (3 - 2 * t);
             onMove({ clientX: x0 + (seam - 8 - x0) * e, clientY: y0 + (target.top + target.height * 0.5 - y0) * e });
-            if (i < steps) setTimeout(tick, 16);
+            if (i < steps) { setTimeout(tick, 16); } else { frozen = true; }
           })();
         }, 60);
       }, 120);
