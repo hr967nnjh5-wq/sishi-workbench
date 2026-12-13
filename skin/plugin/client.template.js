@@ -423,12 +423,73 @@ window.__ModuleLoader__.load({
       );
     }
 
+    /* ---------- 四季竖条会话簿 ---------- */
+    function createStrips(ctx) {
+      return function SishiStrips() {
+        const { state: listState } = useSessionRows(ctx);
+        const [open, setOpen] = useState(() => {
+          try { return localStorage.getItem('sishi.strips') !== '0'; } catch { return true; }
+        });
+        useEffect(() => {
+          try { localStorage.setItem('sishi.strips', open ? '1' : '0'); } catch {}
+        }, [open]);
+
+        const rows = [];
+        if (listState && Array.isArray(listState.ids) && listState.byId) {
+          for (const id of listState.ids) {
+            const row = listState.byId[id];
+            if (!row || row.origin === 'subagent') continue;
+            rows.push(row);
+            if (rows.length >= 4) break;
+          }
+        }
+
+        const jump = (id) => {
+          try {
+            const ws = (ctx && ctx.uiWorkspace) || (ctx && ctx.get && ctx.get('uiWorkspace'));
+            if (ws && typeof ws.openSession === 'function') ws.openSession(id);
+          } catch (err) {
+            console.warn('[sishi] 切会话失败：', err);
+          }
+        };
+
+        return h('div', { className: 'ss-band' + (open ? '' : ' is-collapsed'), 'data-strips': rows.length },
+          h('button', {
+            className: 'ss-toggle',
+            type: 'button',
+            title: open ? '收竖条' : '展竖条',
+            'aria-expanded': open,
+            onClick: () => setOpen((v) => !v),
+          }, open ? '收' : '案'),
+          open && rows.map((row, i) => h('button', {
+            key: row.id,
+            type: 'button',
+            className: 'ss-strip',
+            'data-season': SEASONS[i % SEASONS.length],
+            title: row.title || row.id,
+            onClick: () => jump(row.id),
+          },
+            h('span', { className: 'ss-season' }, SEASON_CN[SEASONS[i % SEASONS.length]]),
+            h('span', { className: 'ss-title' }, row.title || row.id),
+          )),
+        );
+      };
+    }
+
     return {
       inject: ['slots', 'sessions'],
       apply(ctx) {
         ctx.slots.inject('shell.overlay', () =>
           ctx.slots.register({ name: 'shell.overlay', id: 'sishi-skin', order: 5 }, SishiSkin),
         );
+        try {
+          const Strips = createStrips(ctx);
+          ctx.slots.inject('shell.overlay', () =>
+            ctx.slots.register({ name: 'shell.overlay', id: 'sishi-strips', order: 4 }, Strips),
+          );
+        } catch (err) {
+          console.warn('[sishi] 竖条未能挂载：', err);
+        }
         try {
           const Desk = createDesk(ctx);
           ctx.slots.inject('shell.overlay', () =>
