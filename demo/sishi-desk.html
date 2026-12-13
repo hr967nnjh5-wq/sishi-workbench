@@ -586,6 +586,9 @@ body.th-ink .doc.is-ghost{background:#241f1a}
     if (t) t.scrollTop = t.scrollHeight;
   });
 
+  /* 调试句柄（只读） */
+  window.__deskDebug = { get trail() { return trail; }, get drag() { return drag; }, get seams() { return seamXs; } };
+
   /* 键盘纵览 */
   requestAnimationFrame(function () {
     render();
