@@ -5,6 +5,35 @@
 不改布局、不加按钮、不接管交互——它只是一层视觉。装上之后工作台还是原来的工作台，只是纸上换了墨。
 
 > 视觉层插件：`platform: web`、`immediately: true`，通过 `shell.overlay` 槽位注入 `<style>` 与两层装饰，卸载即还原。
+>
+> 同一份插件里还带一个**书案工作台**（v0.2.0 起）：右下角「案」字印，或 `Ctrl+Alt+K` 打开，把多个会话并排看、把文档签从此案拖到彼案，即向那场对话投递一条消息。
+
+## 书案 · 多窗格工作台
+
+打开后是宣纸长案：左边**文袋**（写入文档签），右边是窗格阵列，每个窗格是一场真实会话。
+
+| 动作 | 结果 |
+| --- | --- |
+| 点右下「案」印 / `Ctrl+Alt+K` | 开／收书案 |
+| `双案 / 三案 / 四案` | 窗格列数 |
+| 文袋里写标题与正文 → 收入文袋 | 生成一张文档签，存在本地 `localStorage` |
+| 按住文档签拖向窗格 | 墨迹拖尾跟随；接近窗格边界时窗格吸气、文档签微微鼓起（粘滞感） |
+| 松手落在窗格上 | 向该会话投递一条 `【书案投递】《标题》` + 正文的消息 |
+| 双击文档签 | 移除 |
+
+窗格按序取春夏秋冬四种画风（竹青 / 松石 / 赭石 / 青灰），标题、边线、内框、提示文字同色系；
+运行中的会话在标题右侧亮一颗朱砂呼吸点。
+
+投递走的是宿主自己的 `ctx.sessions.using(id).ready → session.prompt(...)` 通道，与你手打一条消息同权：
+它进的是那场对话的收件队列，不会绕过任何权限或确认。目标会话空闲时可由宿主起一轮；若宿主没有为该会话拉起运行，消息会停在队列里，等它下次开跑。
+
+插件启动顺序上，书案是**第二块** overlay（`order: 6`），任何一步失败只 `console.warn` 并收起书案，不会影响皮肤本身：
+
+```js
+inject: ['slots', 'sessions']
+try { ctx.slots.inject('shell.overlay', () => ctx.slots.register({ ... id: 'sishi-desk' }, Desk)) }
+catch (err) { console.warn('[sishi] 书案未能挂载：', err) }
+```
 
 ## 安装
 
@@ -51,6 +80,7 @@ dsh web --patch "$(pwd)/sishi.patch.yml" --port 51235
 | 纸纹 | 极细经纬，`mix-blend-mode: multiply`，不遮内容 |
 | 暗色 | 墨底、浅墨字、纸层变深 |
 | 朱印 | 默认关闭（会挡侧栏账号入口），`document.body.dataset.sishiSeal = '1'` 打开 |
+| 书案 | 多窗格工作台与拖拽投递，见上一节 |
 
 ## 为什么能整页换色
 
@@ -73,9 +103,10 @@ node skin/build-client.mjs        # 把 CSS 嵌进 client.js
 ```
 skin/
   sishi-skin.css        视觉层
+  desk.css              书案多窗格层
   tokens.css            生成的色板覆盖
   gen-tokens.mjs        色阶 → tokens.css
-  build-client.mjs      CSS → client.js
+  build-client.mjs      CSS → client.js（含 desk.css）
   plugin/               可安装的 DSH 插件包
 skill/
   dsh-sishi-skin/       让 Agent 也能改这套皮肤的 skill
@@ -90,6 +121,8 @@ skill/
 ## 已知限制
 
 - 宿主改版重命名令牌时，覆盖会部分失效；重新 dump 一份令牌再对表即可。
+- 书案窗格显示的是**会话摘要卡**（标题、工作目录、运行态、更新时间），不是对话正文的镜像——宿主把对话界面锁在唯一的 `main` 槽里，插件拿不到第二份 ChatView。
+- 文档签是插件自持的文本（存 `localStorage`），不是宿主工作区里的文件；投递出去的是这段话，不是文件句柄。
 - 纸纹层是整页 fixed 层，会盖在弹层之上（`pointer-events: none`，不拦操作）。
 - 暗色模式只校准了纸层与三组字色。
 

@@ -9,7 +9,11 @@ const tokens = readFileSync(join(root, 'tokens.css'), 'utf8');
 const skin = readFileSync(join(root, 'sishi-skin.css'), 'utf8')
   .replace(/@import url\(["']\.\/tokens\.css["']\);\s*/, '');
 
-const css = `/* 生成物：勿手改，改 sishi-skin.css / tokens.css 后重跑 build-client.mjs */\n${tokens}\n${skin}`;
+const desk = readFileSync(join(root, 'desk.css'), 'utf8');
+
+const css = `/* 生成物：勿手改，改 tokens.css / sishi-skin.css / desk.css 后重跑 build-client.mjs */\n${tokens}\n${skin}
+${desk}`;
+
 
 const tpl = readFileSync(join(root, 'plugin', 'client.template.js'), 'utf8');
 const out = tpl.replace('/*__SISHI_CSS__*/""', JSON.stringify(css));

@@ -1,9 +1,9 @@
 {
   "name": "@sishi/dsh-skin",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "四时书案 · DSH Web 换皮肤：宣纸、墨、朱砂、宋体标题与案头细线。",
+  "description": "四时书案 · 多窗格工作台与国风皮肤（DSH Web 插件）",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

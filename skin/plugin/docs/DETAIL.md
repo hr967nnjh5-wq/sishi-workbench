@@ -60,3 +60,16 @@ node skin/build-client.mjs
 - 宿主若改版重命名令牌，覆盖会部分失效；`gen-tokens.mjs` 的表按当前 DSH 版本的 82 个 static 令牌对齐。
 - 纸纹是整页 fixed 层，`z-index` 高于弹层；`pointer-events: none`，不拦点击，但它会先盖住弹层的纸色（视觉一致，不影响操作）。
 - 暗色模式只调了纸层与三组字色，没有逐组件校准。
+
+## 书案（v0.2.0）
+
+- 挂载：`inject: ['slots','sessions']`，第二个 `shell.overlay` 注册（`id: 'sishi-desk'`, `order: 6`），`try/catch` 包裹，失败只 warn。
+- 会话列表：读 `ctx.sessions.list`（`ObservableSnapshot`）——优先 `getSnapshot()`，退 `get()`/`value`；能 `subscribe` 就订阅，否则 1.5s 轮询；过滤 `origin === 'subagent'`，最多 8 格。
+- 投递：`ctx.sessions.using(id, { source: 'sishi-desk' }, async (ref) => {
+    const binding = await ref.ready;
+    return binding.session.prompt([{ type: 'text', text }], 'queue');
+  })`。
+  注意 `using()` 给的是 `SessionReference`，`session` 在 `await ref.ready` 之后的 `SessionBinding` 上。
+- 交互：Pointer Events 自绘拖拽（不用 HTML5 DnD），拖尾用全屏 canvas 逐帧 `destination-out` 淡出；窗格边界 22px 内加 `is-sticky` 与 `is-near` 类做吸气/鼓起。
+- 样式：`desk.css`，全部由 `build-client.mjs` 与 `tokens.css`/`sishi-skin.css` 一起内联进 `client.js`。
+- 可访问性：触发键 `Ctrl+Alt+K`、`Esc` 收案、`aria-pressed` 标列数、`role="dialog"`；`prefers-reduced-motion` 下关动效。
