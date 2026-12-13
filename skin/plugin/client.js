@@ -125,7 +125,7 @@ window.__ModuleLoader__.load({
     }
 
     /* ---------- 单个窗格 ---------- */
-    function Pane({ row, index, excerpt }) {
+    function Pane({ row, index, excerpt, onOpen }) {
       const season = SEASONS[index % 4];
       const title = row.displayTitle || row.id;
       const tail = row.cwd ? String(row.cwd).split(/[\\/]/).pop() : '未绑定目录';
@@ -146,6 +146,8 @@ window.__ModuleLoader__.load({
         'data-season': season,
         'data-session': row.id,
         'data-title': title,
+        title: '双击进入此会话',
+        onDoubleClick: onOpen ? () => onOpen(row) : undefined,
       },
       h('div', { className: 'sd-pane-head' },
         h('span', { className: 'sd-pane-index' }, ORDINALS[index] || String(index + 1)),
@@ -451,7 +453,26 @@ window.__ModuleLoader__.load({
           ),
         );
 
-        const paneNodes = rows.slice(0, 8).map((row, index) => h(Pane, { key: row.id, row, index, excerpt: excerpts[row.id] }));
+        const openPane = (row) => {
+          const nav = ctx && ctx.uiWorkspace;
+          const fn = nav && typeof nav.openSession === 'function' ? nav.openSession : undefined;
+          window.__sdLog = window.__sdLog || [];
+          window.__sdLog.push('open ' + row.id + ' nav=' + !!nav + ' fn=' + !!fn);
+          setOpen(false);
+          if (!fn) {
+            window.__sdLog.push('no-fn');
+            showToast('宿主未提供 uiWorkspace.openSession');
+            return;
+          }
+          try {
+            fn.call(nav, row.id);
+            window.__sdLog.push('done');
+          } catch (err) {
+            window.__sdLog.push('err ' + (err && err.message));
+            showToast('打开失败：' + ((err && err.message) || '未知错误'));
+          }
+        };
+        const paneNodes = rows.slice(0, 8).map((row, index) => h(Pane, { key: row.id, row, index, excerpt: excerpts[row.id], onOpen: openPane }));
         const panesChildren = [];
         if (failed) panesChildren.push(h('div', { key: 'fail', className: 'sd-empty' }, failed + '：请确认插件已注入 sessions。'));
         if (rows.length === 0 && !failed) panesChildren.push(h('div', { key: 'wait', className: 'sd-empty' }, '会话列表尚未就绪…'));
