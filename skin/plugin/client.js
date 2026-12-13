@@ -117,6 +117,9 @@ window.__ModuleLoader__.load({
       return raw
         .replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '')
         .replace(/^Time sampled[^\n]*\n?/m, '')
+        .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/^#{1,6}\s*/gm, '')
+        .replace(/[*`_]+/g, '')
         .replace(/\s+/g, ' ')
         .trim();
     }

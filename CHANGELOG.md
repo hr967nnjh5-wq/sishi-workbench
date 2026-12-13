@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3
+
+- 摘录文本剥离 markdown 标记（`*`、`` ` ``、`#`、链接语法），只留纯文；行内空白压缩。
+
 ## 0.2.2
 
 - 书案窗格从「摘要卡」升级为「摘要卡 + 最近两条消息摘录」：每个窗格按 `sessions.using()` 取到绑定的 `eventSource`，读 `getSnapshot().entries`，只保留 `user/message` 与 `assistant/message`，取最后两条、两行截断；系统注入的 `<system-reminder>` 与「Time sampled」前缀在展示前剥离。
