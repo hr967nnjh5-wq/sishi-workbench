@@ -296,3 +296,84 @@
   .sd-toast,
   .sd-chip { transition: none; animation: none; }
 }
+
+/* ============================================================
+   收案与墨案（v0.2.1）
+   ============================================================ */
+
+/* 触发印抬到书案之上，打开时翻成朱砂「收」 */
+#sishi-desk-trigger { z-index: 80; }
+#sishi-desk-trigger.is-open {
+  background: var(--sh-cinnabar, #a63d2f);
+  border-color: transparent;
+  color: #fbf8f1;
+  box-shadow: 0 8px 20px -10px rgba(38, 34, 29, 0.6), inset 0 0 0 3px rgba(255, 255, 255, 0.18);
+}
+#sishi-desk-trigger.is-open:hover { transform: translateY(0) rotate(2deg); }
+
+/* 收案做成本层唯一主按钮 */
+.sd-btn.sd-btn-close {
+  color: #fbf8f1;
+  background: var(--sh-cinnabar, #a63d2f);
+  border-color: transparent;
+}
+.sd-btn.sd-btn-close:hover { background: color-mix(in srgb, var(--sh-cinnabar, #a63d2f) 88%, #000); }
+
+/* 墨案：暗案面，靠近 demo 里的墨色长案 */
+#sishi-desk[data-tone="ink"] {
+  background: radial-gradient(120% 90% at 50% -10%, #252019, #14110d 72%);
+  color: #e9e0cf;
+}
+#sishi-desk[data-tone="ink"] .sd-bar { border-bottom-color: rgba(233, 224, 207, 0.16); }
+#sishi-desk[data-tone="ink"] .sd-name { color: #f1e8d6; }
+#sishi-desk[data-tone="ink"] .sd-hint { color: rgba(233, 224, 207, 0.6); }
+#sishi-desk[data-tone="ink"] .sd-btn {
+  color: rgba(239, 230, 212, 0.86);
+  border-color: rgba(233, 224, 207, 0.22);
+  background: transparent;
+}
+#sishi-desk[data-tone="ink"] .sd-btn:hover { background: rgba(233, 224, 207, 0.09); }
+#sishi-desk[data-tone="ink"] .sd-btn[aria-pressed="true"] {
+  color: #f6eddc;
+  border-color: color-mix(in srgb, var(--sh-cinnabar, #a63d2f) 70%, transparent);
+  background: color-mix(in srgb, var(--sh-cinnabar, #a63d2f) 22%, transparent);
+}
+#sishi-desk[data-tone="ink"] .sd-btn.sd-btn-close {
+  color: #fbf8f1;
+  background: var(--sh-cinnabar, #a63d2f);
+  border-color: transparent;
+}
+#sishi-desk[data-tone="ink"] .sd-btn.sd-btn-close:hover { background: color-mix(in srgb, var(--sh-cinnabar, #a63d2f) 88%, #000); }
+#sishi-desk[data-tone="ink"] .sd-bag { border-right-color: rgba(233, 224, 207, 0.14); }
+#sishi-desk[data-tone="ink"] .sd-bag h3 { color: rgba(239, 230, 212, 0.72); }
+#sishi-desk[data-tone="ink"] .sd-bag input,
+#sishi-desk[data-tone="ink"] .sd-bag textarea {
+  color: #efe6d4;
+  background: rgba(233, 224, 207, 0.06);
+  border-color: rgba(233, 224, 207, 0.2);
+}
+#sishi-desk[data-tone="ink"] .sd-bag input::placeholder,
+#sishi-desk[data-tone="ink"] .sd-bag textarea::placeholder { color: rgba(233, 224, 207, 0.55); }
+#sishi-desk[data-tone="ink"] .sd-chip {
+  color: #f0e7d5;
+  background: #221d16;
+  border-color: rgba(233, 224, 207, 0.18);
+}
+#sishi-desk[data-tone="ink"] .sd-pane {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--pane) 20%, #1b1712) 0%,
+    #171310 100%);
+  border-color: color-mix(in srgb, var(--pane) 46%, transparent);
+}
+#sishi-desk[data-tone="ink"] .sd-pane-title { color: #f2e9d7; }
+#sishi-desk[data-tone="ink"] .sd-pane-sub,
+#sishi-desk[data-tone="ink"] .sd-pane-foot,
+#sishi-desk[data-tone="ink"] .sd-note { color: rgba(233, 224, 207, 0.62); }
+#sishi-desk[data-tone="ink"] .sd-pane-body { color: rgba(233, 224, 207, 0.74); }
+#sishi-desk[data-tone="ink"] .sd-pane-index { color: color-mix(in srgb, var(--pane) 70%, #efe6d4); }
+#sishi-desk[data-tone="ink"] .sd-empty { color: rgba(233, 224, 207, 0.55); }
+#sishi-desk[data-tone="ink"] .sd-toast {
+  color: #f6eddc;
+  background: rgba(28, 23, 18, 0.94);
+  border-color: rgba(233, 224, 207, 0.24);
+}

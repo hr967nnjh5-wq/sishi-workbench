@@ -129,6 +129,9 @@ window.__ModuleLoader__.load({
         const { state: listState, failed } = useSessionRows(ctx);
         const [open, setOpen] = useState(false);
         const [cols, setCols] = useState(3);
+        const [tone, setTone] = useState(() => {
+          try { return localStorage.getItem('sishi.desk.tone') || 'paper'; } catch { return 'paper'; }
+        });
         const [docs, setDocs] = useState(loadDocs);
         const [drag, setDrag] = useState(null);
         const [toast, setToast] = useState('');
@@ -155,6 +158,9 @@ window.__ModuleLoader__.load({
 
         useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
         useEffect(() => { saveDocs(docs); }, [docs]);
+        useEffect(() => {
+          try { localStorage.setItem('sishi.desk.tone', tone); } catch {}
+        }, [tone]);
 
         useEffect(() => {
           const onKey = (event) => {
@@ -307,10 +313,12 @@ window.__ModuleLoader__.load({
         const trigger = h('button', {
           id: 'sishi-desk-trigger',
           type: 'button',
-          title: '书案（Ctrl+Alt+K）',
-          'aria-label': '打开书案工作台',
+          className: open ? 'is-open' : '',
+          title: open ? '收案（Esc）' : '书案（Ctrl+Alt+K）',
+          'aria-label': open ? '收起书案工作台' : '打开书案工作台',
+          'aria-expanded': open ? 'true' : 'false',
           onClick: () => setOpen((prev) => !prev),
-        }, '案');
+        }, open ? '收' : '案');
 
         const bar = h('div', { className: 'sd-bar' },
           h('span', { className: 'sd-name' }, '书 案'),
@@ -334,7 +342,19 @@ window.__ModuleLoader__.load({
             'aria-pressed': cols === 4 ? 'true' : 'false',
             onClick: () => setCols(4),
           }, '四案'),
-          h('button', { type: 'button', className: 'sd-btn', onClick: () => setOpen(false) }, '收案'),
+          h('button', {
+            type: 'button',
+            className: 'sd-btn',
+            'aria-pressed': tone === 'ink' ? 'true' : 'false',
+            title: '切换案面：纸 / 墨',
+            onClick: () => setTone((prev) => (prev === 'ink' ? 'paper' : 'ink')),
+          }, tone === 'ink' ? '纸案' : '墨案'),
+          h('button', {
+            type: 'button',
+            className: 'sd-btn sd-btn-close',
+            title: '收起书案（Esc）',
+            onClick: () => setOpen(false),
+          }, '收案'),
         );
 
         const chipNodes = docs.map((doc) => h('div', {
@@ -376,6 +396,7 @@ window.__ModuleLoader__.load({
         const panel = h('div', {
           id: 'sishi-desk',
           className: open ? 'is-open' : '',
+          'data-tone': tone,
           'aria-hidden': open ? 'false' : 'true',
           role: 'dialog',
           'aria-label': '书案工作台',
