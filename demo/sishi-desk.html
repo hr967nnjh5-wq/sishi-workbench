@@ -60,7 +60,7 @@ body::before{ /* 纸纹 */
 .pane{
   position:relative; display:flex; flex-direction:column; min-width:0;
   background:var(--paper-2); border:1px solid var(--line);
-  border-radius:2px; overflow:hidden;
+  border-radius:2px; overflow:hidden; background:var(--pane-bg,var(--paper-2));
   box-shadow:0 1px 0 rgba(38,34,29,.05), 0 12px 24px -22px rgba(38,34,29,.5);
   transition:box-shadow .28s var(--ease), border-color .28s, opacity .28s;
 }
@@ -68,11 +68,11 @@ body::before{ /* 纸纹 */
 .pane.is-target{border-color:var(--cin); box-shadow:0 0 0 1px var(--cin), 0 12px 24px -18px rgba(166,61,47,.4)}
 .pane::before{ /* 书脊 */
   content:""; position:absolute; left:0; top:0; bottom:0; width:3px;
-  background:linear-gradient(180deg, var(--cin), rgba(166,61,47,.35) 60%, transparent);
+  background:linear-gradient(180deg, var(--pane-ink,var(--cin)), rgba(166,61,47,.25) 60%, transparent);
   opacity:.85;
 }
 .pane-head{display:flex; align-items:center; gap:10px; padding:12px 14px 10px 16px; border-bottom:1px solid var(--line)}
-.pane-id{font-family:var(--font-serif); font-size:13px; letter-spacing:.14em; color:var(--cin-deep)}
+.pane-id{font-family:var(--font-serif); font-size:13px; letter-spacing:.14em; color:var(--pane-ink,var(--cin-deep))}
 .pane-title{flex:1; min-width:0; font-family:var(--font-serif); font-size:14px; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .pane-meta{font-size:11px; color:var(--ink-4); letter-spacing:.04em; white-space:nowrap}
 .pane-meta .live{color:var(--bam)}
@@ -151,6 +151,15 @@ body.th-ink .seal{background:var(--cin); color:#171512}
 body.th-ink .doc.is-ghost{background:#241f1a}
 
 /* ---------- 申报 ---------- */
+/* ---------- 各案纸色（一案一风） ---------- */
+.pane[data-case="s1"]{--pane-bg:#fbf6e8;--pane-ink:#a63d2f}
+.pane[data-case="s2"]{--pane-bg:#f3f2e5;--pane-ink:#4f6b52}
+.pane[data-case="s3"]{--pane-bg:#f8efdf;--pane-ink:#8f5f1e}
+.pane[data-case="s4"]{--pane-bg:#f0eee7;--pane-ink:#5b6472}
+body.th-ink .pane[data-case="s1"]{--pane-bg:#1e1a16}
+body.th-ink .pane[data-case="s2"]{--pane-bg:#1a1d1a}
+body.th-ink .pane[data-case="s3"]{--pane-bg:#1f1b15}
+body.th-ink .pane[data-case="s4"]{--pane-bg:#191a1d}
 .pane.is-collapsed{display:none}
 @media (prefers-reduced-motion: reduce){
   *{transition-duration:.01ms !important; animation-duration:.01ms !important}
@@ -260,6 +269,8 @@ body.th-ink .doc.is-ghost{background:#241f1a}
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   var state = { n: 2, folded: false, theme: false, active: CASES.slice() };
+  var qs = new URLSearchParams(location.search);
+  if (qs.has('cols')) { var qn = Number(qs.get('cols')); if (qn >= 1 && qn <= 4) state.n = qn; }
 
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
@@ -592,6 +603,11 @@ body.th-ink .doc.is-ghost{background:#241f1a}
   /* 键盘纵览 */
   requestAnimationFrame(function () {
     render();
+    if (state.n > 2) {
+      document.querySelectorAll('[data-cols]').forEach(function (x) {
+        x.setAttribute('aria-pressed', String(Number(x.dataset.cols) === state.n));
+      });
+    }
     requestAnimationFrame(paint);
     /* 演示位姿：?pose=drag 直接摆出拖拽中的画面，便于截图 */
     if (/[?&]pose=drag/.test(location.search)) {
