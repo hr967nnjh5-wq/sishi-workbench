@@ -1,30 +1,65 @@
 // Deploy the four-season composed-pane client bundles into the DSH desktop
-// app. Requires the desktop app to be closed: the shipped app.asar is renamed
-// to app.asar.orig and kept for rollback, and the unpacked app tree (with our
-// patched bundles on top) takes its place.
+// app. When the desktop app is running the script closes it, waits for exit,
+// swaps app.asar for the unpacked app tree with our patched bundles on top,
+// then relaunches it. The shipped app.asar is kept as app.asar.orig.
 //
-// Usage:  node install-desktop.mjs           (deploy)
-//         node install-desktop.mjs --status  (report current state)
-//         node install-desktop.mjs --rollback (restore app.asar.orig)
+// Usage:  node install-desktop.mjs             (deploy, restarts app)
+//         node install-desktop.mjs --status    (report current state)
+//         node install-desktop.mjs --rollback  (restore app.asar.orig, restarts app)
+//         add --no-restart to skip relaunching after deploy/rollback
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { execFileSync, spawn } from 'node:child_process'
 
-const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
+const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..', '..')
 const resources = process.env.DSH_DESKTOP_RESOURCES ?? path.join(process.env.LOCALAPPDATA ?? '', 'Programs', 'DeepSeek Harness', 'resources')
+const exe = path.join(path.dirname(resources), 'DeepSeek Harness.exe')
 const asar = path.join(resources, 'app.asar')
 const orig = path.join(resources, 'app.asar.orig')
 const appDir = path.join(resources, 'app')
+const runtimeSrc = path.join(resources, 'runtime')
+const runtimeLink = path.join(appDir, 'runtime')
 const staged = process.env.DSH_DESKTOP_APP_TREE ?? path.join(root, 'asar', 'app')
-const bundles = fs.existsSync(path.join(root, 'desk-port', 'bundle')) ? path.join(root, 'desk-port', 'bundle') : path.join(here, 'desktop-bundle')
+const bundles = path.join(here, 'desktop-bundle')
 const mode = process.argv[2] ?? '--deploy'
+const noRestart = process.argv.includes('--no-restart')
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+
+function ps(script) {
+  return execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8', timeout: 20000 })
+}
 
 function running() {
+  if (process.env.DSH_DESKTOP_ASSUME_STOPPED === '1') return false
+  try {
+    const out = ps("(Get-Process -Name 'DeepSeek Harness' -ErrorAction SilentlyContinue | Measure-Object).Count")
+    if (Number(String(out).trim()) > 0) return true
+  } catch { /* PowerShell unavailable: fall through */ }
   try {
     const out = execFileSync('tasklist', ['/FI', 'IMAGENAME eq DeepSeek Harness.exe', '/NH'], { encoding: 'utf8' })
     return /DeepSeek Harness\.exe/i.test(out)
   } catch { return false }
+}
+
+function stopApp() {
+  if (!running()) return true
+  console.log('检测到 DSH 桌面端正在运行，先关闭它（本窗口不会关闭）…')
+  try { ps("Get-Process -Name 'DeepSeek Harness' -ErrorAction SilentlyContinue | Stop-Process -Force") } catch { /* fall through to wait */ }
+  for (let i = 0; i < 80; i++) {
+    if (!running()) return true
+    sleep(250)
+  }
+  return !running()
+}
+
+function startApp() {
+  if (noRestart) return false
+  if (!fs.existsSync(exe)) { console.error('找不到桌面端可执行文件:', exe); return false }
+  const child = spawn(exe, [], { detached: true, stdio: 'ignore' })
+  child.unref()
+  return true
 }
 
 function status() {
@@ -33,35 +68,78 @@ function status() {
     asar: fs.existsSync(asar),
     appDir: fs.existsSync(appDir),
     orig: fs.existsSync(orig),
+    runtimeLink: fs.existsSync(runtimeLink),
     running: running(),
   }
 }
 
-if (mode === '--status') { console.log(JSON.stringify(status(), null, 2)); process.exit(0) }
+function verifyBundles() {
+  const markers = {
+    layout: ['sd-pane-grid', 'paneBinding'],
+    renderer: ['useExplicitScopeBinding', 'ScopeBindingProvider'],
+    session: ['paneBinding', 'paneView'],
+  }
+  for (const [pkg, list] of Object.entries(markers)) {
+    const target = path.join(appDir, 'dsh', 'node_modules', '@deepseek-ai', `dsh-client-ui-${pkg}`, 'lib', 'client.js')
+    const text = fs.readFileSync(target, 'utf8')
+    for (const m of list) if (!text.includes(m)) throw new Error(`bundle verification failed: ${pkg} missing ${m}`)
+  }
+}
 
-if (mode === '--rollback') {
-  if (running()) { console.error('请先完全退出 DeepSeek Harness 桌面端，再运行回滚。'); process.exit(1) }
+function deploy() {
+  if (!fs.existsSync(asar) && !fs.existsSync(orig)) throw new Error('找不到 app.asar: ' + asar)
+  if (!fs.existsSync(bundles)) throw new Error('找不到补丁 bundle 目录: ' + bundles)
+  if (fs.existsSync(asar) && !fs.existsSync(orig)) fs.renameSync(asar, orig)
+  if (!fs.existsSync(appDir)) {
+    if (!fs.existsSync(staged)) throw new Error('找不到展开的 app 目录: ' + staged)
+    console.log('展开 app 目录（约 500MB，请稍候）…')
+    fs.cpSync(staged, appDir, { recursive: true })
+  }
+  if (fs.existsSync(runtimeSrc) && !fs.existsSync(runtimeLink)) {
+    try { fs.symlinkSync(runtimeSrc, runtimeLink, 'junction') } catch (error) {
+      console.warn('无法创建 runtime 链接（桌面 CLI 可能需要手动处理）:', error.message)
+    }
+  }
+  for (const pkg of ['session', 'renderer', 'layout']) {
+    fs.copyFileSync(
+      path.join(bundles, pkg, 'client.js'),
+      path.join(appDir, 'dsh', 'node_modules', '@deepseek-ai', `dsh-client-ui-${pkg}`, 'lib', 'client.js'),
+    )
+  }
+  verifyBundles()
+}
+
+function rollback() {
+  if (fs.existsSync(runtimeLink)) { try { fs.unlinkSync(runtimeLink) } catch { /* directory junction */ } }
   if (fs.existsSync(appDir)) fs.rmSync(appDir, { recursive: true, force: true })
   if (fs.existsSync(orig)) fs.renameSync(orig, asar)
+}
+
+if (mode === '--status') {
   console.log(JSON.stringify(status(), null, 2))
   process.exit(0)
 }
 
+if (mode === '--rollback') {
+  if (fs.existsSync(appDir) || fs.existsSync(orig)) {
+    if (!stopApp()) { console.error('无法关闭 DSH 桌面端，请手动完全退出（含托盘）后重试。'); process.exit(1) }
+    rollback()
+  }
+  const restarted = startApp()
+  console.log('rolled back', JSON.stringify(status(), null, 2))
+  console.log(restarted ? '已重新启动 DSH 桌面端。' : '未自动重启，请手动打开 DSH 桌面端。')
+  process.exit(0)
+}
+
 if (mode !== '--deploy') { console.error('unknown mode', mode); process.exit(1) }
-if (running()) {
-  console.error('检测到 DeepSeek Harness 桌面端正在运行。请先完全退出（包括托盘），再重新运行本脚本。')
+
+try {
+  if (!stopApp()) { console.error('无法关闭 DSH 桌面端，请手动完全退出（含托盘）后重试。'); process.exit(1) }
+  deploy()
+  const restarted = startApp()
+  console.log('deployed', JSON.stringify(status(), null, 2))
+  console.log(restarted ? '已重新启动 DSH 桌面端：打开后应能看到四个并排的书案对话窗格。' : '安装完成，请手动打开 DSH 桌面端。')
+} catch (error) {
+  console.error('安装失败:', error.message)
   process.exit(1)
 }
-if (!fs.existsSync(asar) && !fs.existsSync(orig)) { console.error('找不到 app.asar:', asar); process.exit(1) }
-if (fs.existsSync(asar) && !fs.existsSync(orig)) fs.renameSync(asar, orig)
-if (!fs.existsSync(appDir)) {
-  if (!fs.existsSync(staged)) { console.error('找不到展开的 app 目录:', staged); process.exit(1) }
-  fs.cpSync(staged, appDir, { recursive: true })
-}
-for (const pkg of ['session', 'renderer', 'layout']) {
-  fs.copyFileSync(
-    path.join(bundles, pkg, 'client.js'),
-    path.join(appDir, 'dsh', 'node_modules', '@deepseek-ai', `dsh-client-ui-${pkg}`, 'lib', 'client.js'),
-  )
-}
-console.log('deployed', JSON.stringify(status(), null, 2))
