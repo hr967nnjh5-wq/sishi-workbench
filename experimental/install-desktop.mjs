@@ -16,8 +16,8 @@ const resources = process.env.DSH_DESKTOP_RESOURCES ?? path.join(process.env.LOC
 const asar = path.join(resources, 'app.asar')
 const orig = path.join(resources, 'app.asar.orig')
 const appDir = path.join(resources, 'app')
-const staged = path.join(root, 'asar', 'app')
-const bundles = path.join(root, 'desk-port', 'bundle')
+const staged = process.env.DSH_DESKTOP_APP_TREE ?? path.join(root, 'asar', 'app')
+const bundles = fs.existsSync(path.join(root, 'desk-port', 'bundle')) ? path.join(root, 'desk-port', 'bundle') : path.join(here, 'desktop-bundle')
 const mode = process.argv[2] ?? '--deploy'
 
 function running() {
