@@ -482,22 +482,6 @@ window.__ModuleLoader__.load({
         ctx.slots.inject('shell.overlay', () =>
           ctx.slots.register({ name: 'shell.overlay', id: 'sishi-skin', order: 5 }, SishiSkin),
         );
-        try {
-          const Strips = createStrips(ctx);
-          ctx.slots.inject('shell.overlay', () =>
-            ctx.slots.register({ name: 'shell.overlay', id: 'sishi-strips', order: 4 }, Strips),
-          );
-        } catch (err) {
-          console.warn('[sishi] 竖条未能挂载：', err);
-        }
-        try {
-          const Desk = createDesk(ctx);
-          ctx.slots.inject('shell.overlay', () =>
-            ctx.slots.register({ name: 'shell.overlay', id: 'sishi-desk', order: 6 }, Desk),
-          );
-        } catch (err) {
-          console.warn('[sishi] 书案未能挂载：', err);
-        }
       },
     };
   },

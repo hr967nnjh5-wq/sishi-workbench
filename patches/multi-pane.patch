@@ -1,0 +1,1182 @@
+diff --git a/packages/client/ui-layout/src/client/AppFrame.module.css b/packages/client/ui-layout/src/client/AppFrame.module.css
+index 31d55915..7e2e3626 100644
+--- a/packages/client/ui-layout/src/client/AppFrame.module.css
++++ b/packages/client/ui-layout/src/client/AppFrame.module.css
+@@ -82,6 +82,86 @@
+   min-height: 0;
+ }
+ 
++/* Composed panes: several Conversation outlets share the centre. The inline
++   rule between panes uses the centre's divider token so the seams read as the
++   same hand-drawn line as the column borders. */
++.paneGrid {
++  display: flex;
++  flex: 1;
++  min-width: 0;
++  min-height: 0;
++}
++
++.pane {
++  display: flex;
++  flex-direction: column;
++  flex: 1 1 0;
++  min-width: 0;
++  min-height: 0;
++  overflow: hidden;
++}
++
++.pane + .pane {
++  border-inline-start: 1px solid var(--dsw-alias-border-l2);
++}
++
++/* Season marks sit above each composed pane's own header; decorative only. */
++.pane {
++  position: relative;
++}
++
++.pane::before {
++  content: '春案';
++  position: absolute;
++  inset-block-start: 10px;
++  inset-inline-end: 14px;
++  z-index: 20;
++  padding: 1px 6px;
++  border: 1px solid var(--dsw-alias-border-l2);
++  border-radius: 3px;
++  background: var(--dsw-alias-bg-layer-1);
++  color: var(--dsw-alias-label-tertiary);
++  font: 10px/1.6 var(--dsw-font-family-brand, serif);
++  letter-spacing: 0.12em;
++  pointer-events: none;
++}
++
++.pane:nth-child(2)::before { content: '夏案'; }
++.pane:nth-child(3)::before { content: '秋案'; }
++.pane:nth-child(4)::before { content: '冬案'; }
++
++/* Faint seasonal paper wash per pane: four desks read apart at a glance
++   without fighting the conversation text below. */
++.pane::after {
++  content: '';
++  position: absolute;
++  inset: 0;
++  z-index: 9;
++  background:
++    linear-gradient(180deg, rgb(127 161 122 / 8%), transparent 34%),
++    radial-gradient(120% 55% at 50% 100%, rgb(127 161 122 / 7%), transparent 70%);
++  mix-blend-mode: multiply;
++  pointer-events: none;
++}
++
++.pane:nth-child(2)::after {
++  background:
++    linear-gradient(180deg, rgb(88 148 168 / 8%), transparent 34%),
++    radial-gradient(120% 55% at 50% 100%, rgb(88 148 168 / 7%), transparent 70%);
++}
++
++.pane:nth-child(3)::after {
++  background:
++    linear-gradient(180deg, rgb(196 142 72 / 9%), transparent 34%),
++    radial-gradient(120% 55% at 50% 100%, rgb(196 142 72 / 8%), transparent 70%);
++}
++
++.pane:nth-child(4)::after {
++  background:
++    linear-gradient(180deg, rgb(122 132 158 / 9%), transparent 34%),
++    radial-gradient(120% 55% at 50% 100%, rgb(122 132 158 / 8%), transparent 70%);
++}
++
+ /* macOS desktop: the frame goes transparent so window vibrancy reaches the
+    sidebar column, which keeps only a translucent tint; the centre paints the
+    base background itself to stay opaque. The sidebar/centre separator moves
+diff --git a/packages/client/ui-layout/src/client/AppFrame.tsx b/packages/client/ui-layout/src/client/AppFrame.tsx
+index 1886bcc5..fd5f2336 100644
+--- a/packages/client/ui-layout/src/client/AppFrame.tsx
++++ b/packages/client/ui-layout/src/client/AppFrame.tsx
+@@ -17,10 +17,11 @@
+ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+ import type { ReactNode } from 'react'
+ import type {
+-  HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore,
++  HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore, StandardSourceBinding,
+ } from '@deepseek-ai/dsh-client-ui-slots/client'
+ import { CENTER_MIN, clampWidth, computeColumns, RIGHTBAR_DEFAULT_RATIO, RIGHTBAR_MAX_RATIO, RIGHTBAR_MIN, SIDEBAR_AUTO_COLLAPSE, SIDEBAR_COLLAPSED, SIDEBAR_DEFAULT, SIDEBAR_DRAWER_BREAKPOINT } from './columns.ts'
+ import { DocumentTitle } from './DocumentTitle.tsx'
++import { attachPaneDnd } from './pane-dnd.ts'
+ import type { createLayoutStore } from './stores.ts'
+ import css from './AppFrame.module.css'
+ 
+@@ -31,6 +32,8 @@ export interface AppFrameInjected {
+     /** Whether a plugin occupies the `sidebar` slot; an unoccupied frame reserves no sidebar column. */
+     sidebarOccupied: HostObservable<boolean>
+   }
++  /** One pane's retained Session binding, resolved per composed pane. */
++  paneBinding: (sessionId: string) => HostObservable<StandardSourceBinding>
+ }
+ 
+ /** Full composed props: runtime, child slots, store, locale, and injected posture. */
+@@ -55,11 +58,36 @@ function CenterColumn(props: { children?: ReactNode; inert: boolean }) {
+   return <div className={css.centerCol} {...inertProps(props.inert)}>{props.children}</div>
+ }
+ 
+-/** Subscribe to the main key without subscribing the column frame to each panel id. */
+-function MainPanel({ usePanelInfo, renderSlot }: Pick<PropsRuntime<'root'>, 'usePanelInfo'> & PropsRenderSlots<'main'>) {
++/**
++ * Subscribe to the main key without subscribing the column frame to each panel
++ * id. With composed panes the centre lays several Conversation outlets side by
++ * side; each extra pane carries its own retained Session binding.
++ */
++function MainPanel({
++  usePanelInfo, useStore, renderSlot, paneBinding,
++}: Pick<PropsRuntime<'root'>, 'usePanelInfo'> & Pick<PropsStore<ReturnType<typeof createLayoutStore>>, 'useStore'> & PropsRenderSlots<'main'> & Pick<AppFrameInjected, 'paneBinding'>) {
+   const panelId = usePanelInfo(info => info.activePanelId)
+-  return <div className={css.mainPanel} data-global-panel={panelId !== null || undefined}>
+-    {renderSlot('main', {}, { entryKey: panelId ?? 'conversation' })}
++  const panes = useStore(state => state.panes)
++  const gridRef = useRef<HTMLDivElement>(null)
++  const composed = panelId === null && panes.length > 0
++  useEffect(() => {
++    const grid = gridRef.current
++    if (!composed || grid === null) return
++    return attachPaneDnd(grid)
++  }, [composed, panes.length])
++  const main = renderSlot('main', {}, { entryKey: panelId ?? 'conversation' })
++  if (panelId !== null || panes.length === 0) {
++    return <div className={css.mainPanel} data-global-panel={panelId !== null || undefined}>{main}</div>
++  }
++  return <div className={css.mainPanel} data-panes>
++    <div className={css.paneGrid} ref={gridRef}>
++      <div className={css.pane} data-pane-index={0} data-pane-session="current">{main}</div>
++      {panes.map((sessionId, i) => (
++        <div className={css.pane} key={sessionId} data-pane-index={i + 1} data-pane-session={sessionId} data-pane-key={String((paneBinding(sessionId) as { getSnapshot(): { key?: string } }).getSnapshot()?.key ?? '')}>
++          {renderSlot('main', {}, { entryKey: 'conversation', scopeBinding: paneBinding(sessionId) })}
++        </div>
++      ))}
++    </div>
+   </div>
+ }
+ 
+@@ -154,6 +182,7 @@ export function AppFrame({
+   actions,
+   renderSlot,
+   t,
++  paneBinding,
+ }: AppFrameProps) {
+   const layoutInfo = useStore(state => state.layoutInfo)
+   const frameRef = useRef<HTMLDivElement | null>(null)
+@@ -299,8 +328,8 @@ export function AppFrame({
+     animating: sidebarAnimating,
+   }), [renderSlot, sidebarCollapsed, sidebarWidth, drawer, sidebarAnimating])
+   const main = useMemo(() => (
+-    <MainPanel usePanelInfo={usePanelInfo} renderSlot={renderSlot} />
+-  ), [usePanelInfo, renderSlot])
++    <MainPanel usePanelInfo={usePanelInfo} useStore={useStore} renderSlot={renderSlot} paneBinding={paneBinding} />
++  ), [usePanelInfo, useStore, renderSlot, paneBinding])
+   const overlays = useMemo(() => renderSlot('shell.overlay', {}), [renderSlot])
+   // The leading seat serves drawers and fully hidden macOS sidebars.
+   // Windows native captions keep their controls in the caption row instead.
+diff --git a/packages/client/ui-layout/src/client/PaneDnd.module.css b/packages/client/ui-layout/src/client/PaneDnd.module.css
+new file mode 100644
+index 00000000..daa32c75
+--- /dev/null
++++ b/packages/client/ui-layout/src/client/PaneDnd.module.css
+@@ -0,0 +1,150 @@
++/* Sishi desk drag layer: paper-slip ghost, ink trail, gooey seam bridge. */
++.layer {
++  position: fixed;
++  inset: 0;
++  z-index: 95;
++  display: none;
++  overflow: hidden;
++  pointer-events: none;
++}
++
++.layerOn {
++  display: block;
++}
++
++.trail {
++  position: absolute;
++  inset: 0;
++  width: 100%;
++  height: 100%;
++}
++
++.bridge {
++  position: absolute;
++  inset: 0;
++  width: 100%;
++  height: 100%;
++  overflow: visible;
++  color: var(--dsw-alias-label-primary, #2a231b);
++}
++
++.goo {
++  filter: url(#sishi-goo);
++}
++
++.bridgeCircle {
++  fill: currentColor;
++  opacity: 0.42;
++}
++
++.bridgeNeck {
++  fill: none;
++  stroke: currentColor;
++  stroke-linecap: round;
++  opacity: 0.42;
++}
++
++.ripple {
++  fill: none;
++  stroke: currentColor;
++  stroke-width: 1.4;
++  opacity: 0;
++}
++
++.ghost {
++  position: absolute;
++  top: 0;
++  left: 0;
++  display: flex;
++  align-items: center;
++  gap: 9px;
++  min-width: 148px;
++  max-width: 240px;
++  padding: 10px 14px 10px 10px;
++  border: 1px solid var(--dsw-alias-border-l3, rgb(120 90 60 / 35%));
++  border-radius: 4px;
++  background: linear-gradient(170deg, var(--dsw-alias-bg-base, #fbf6ea), var(--dsw-alias-bg-layer-2, #f3ead8));
++  box-shadow: 0 10px 26px rgb(40 28 14 / 22%), inset 0 1px 0 rgb(255 255 255 / 60%);
++  color: var(--dsw-alias-label-primary, #2a231b);
++  font-family: var(--dsw-font-family-brand, 'Songti SC', 'SimSun', serif);
++  will-change: transform;
++}
++
++.ghost::after {
++  position: absolute;
++  inset: 3px;
++  border: 1px solid var(--dsw-alias-border-l2, rgb(120 90 60 / 18%));
++  border-radius: 2px;
++  content: '';
++  pointer-events: none;
++}
++
++.seal {
++  display: inline-flex;
++  flex: none;
++  align-items: center;
++  justify-content: center;
++  width: 26px;
++  height: 26px;
++  border-radius: 3px;
++  background: var(--dsw-alias-brand-primary, #a63d2f);
++  color: #fff8ee;
++  font-size: 12px;
++}
++
++.meta {
++  display: flex;
++  flex-direction: column;
++  gap: 2px;
++  min-width: 0;
++}
++
++.name {
++  overflow: hidden;
++  font-size: 13px;
++  line-height: 1.25;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++}
++
++.sub {
++  color: var(--dsw-alias-label-tertiary, #7a6a56);
++  font-size: 10px;
++  letter-spacing: 0.16em;
++}
++
++.toast {
++  position: absolute;
++  padding: 6px 14px;
++  border: 1px solid var(--dsw-alias-brand-primary, #a63d2f);
++  border-radius: 3px;
++  background: var(--dsw-alias-bg-layer-1, #fbf6ea);
++  box-shadow: 0 6px 18px rgb(40 28 14 / 18%);
++  color: var(--dsw-alias-brand-primary, #a63d2f);
++  font: 12px/1.5 var(--dsw-font-family-brand, serif);
++  letter-spacing: 0.12em;
++  opacity: 0;
++  transform: translate(-50%, -50%) translateY(6px);
++  transition: opacity 0.2s, transform 0.2s;
++}
++
++.toastOn {
++  opacity: 1;
++  transform: translate(-50%, -50%) translateY(0);
++}
++
++.dragging,
++.dragging * {
++  cursor: grabbing !important;
++  user-select: none !important;
++}
++
++.paneSource {
++  opacity: 0.94;
++}
++
++.paneDrop {
++  outline: 2px solid var(--dsw-alias-brand-primary, #a63d2f);
++  outline-offset: -2px;
++  background: color-mix(in srgb, var(--dsw-alias-brand-primary, #a63d2f) 4%, transparent);
++}
+diff --git a/packages/client/ui-layout/src/client/index.ts b/packages/client/ui-layout/src/client/index.ts
+index db1f0cd4..1af9ea67 100644
+--- a/packages/client/ui-layout/src/client/index.ts
++++ b/packages/client/ui-layout/src/client/index.ts
+@@ -158,7 +158,7 @@ export interface RightbarOwnerProps {
+ }
+ 
+ /** Required services (cordis fiber inject — the loader passes all module exports as an object plugin). */
+-export const inject = ['slots', 'theme', 'locale', 'shortcuts']
++export const inject = ['slots', 'theme', 'locale', 'shortcuts', 'sessions', 'uiSession']
+ 
+ /**
+  * Client plugin body: provide ctx.layout, then one register() call — AppFrame
+@@ -201,6 +201,33 @@ export function apply(ctx: ClientContext): void {
+     const layout = new LayoutController(instance.actions, id =>
+       ctx.slots.entries('main').some(entry => entry.options.key === id), panelInfo)
+     const disposePanelInfo = ctx.slots.provideRoot({ hooks: { panelInfo: layout.panelInfo } })
++    // Composed panes: the extra conversation panes beside the main one, taken
++    // from sessions of any workspace (one per workspace first) and retained so
++    // each pane keeps a live binding.
++    const syncPanes = (): void => {
++      const snapshot = ctx.sessions.list.getSnapshot()
++      const byId = snapshot.byId as unknown as Record<string, { id?: string; cwd?: string }>
++      const currentId = ctx.uiSession.adapter.current.getSnapshot().key
++      const cwd = currentId === undefined ? undefined : byId[currentId]?.cwd
++      const others = Object.values(byId).filter(row => row.id !== undefined && row.id !== currentId)
++      const chosen: string[] = []
++      const seen = new Set<string>([cwd ?? ''])
++      for (const row of others) {
++        const workspace = row.cwd ?? ''
++        if (seen.has(workspace)) continue
++        seen.add(workspace)
++        chosen.push(row.id as string)
++        if (chosen.length === 3) break
++      }
++      for (const row of others) {
++        if (chosen.length === 3) break
++        const id = row.id as string
++        if (!chosen.includes(id)) chosen.push(id)
++      }
++      instance.actions.setPanes(chosen)
++    }
++    const disposePanes = ctx.sessions.list.subscribe(syncPanes)
++    syncPanes()
+     const disposeService = ctx.reflect.provide('layout', layout)
+     const disposeRegistration = ctx.slots.register({
+       name: 'root',
+@@ -214,7 +241,10 @@ export function apply(ctx: ClientContext): void {
+         'shell.leading': { kind: 'single', scope: 'root' },
+       },
+       store,
+-      inject: (): AppFrameInjected => ({ hooks: { foldedLandscape, sidebarOccupied } }),
++      inject: (): AppFrameInjected => ({
++        hooks: { foldedLandscape, sidebarOccupied },
++        paneBinding: sessionId => ctx.uiSession.paneBinding(sessionId as Parameters<typeof ctx.uiSession.paneBinding>[0]),
++      }),
+     }, AppFrame)
+     const disposeShortcut = ctx.shortcuts.register({
+       id: 'sidebar.left.toggle' as ShortcutCommandId, label: () => t('toggle'), aliases: ['sidebar', 'toggle left sidebar'],
+@@ -238,6 +268,7 @@ export function apply(ctx: ClientContext): void {
+       disposePanels()
+       disposeRegistration()
+       disposePanelInfo()
++      disposePanes()
+       disposeWidths()
+       // provide()'s disposer settles asynchronously; teardown is synchronous fire-and-forget.
+       void disposeService()
+diff --git a/packages/client/ui-layout/src/client/pane-dnd.ts b/packages/client/ui-layout/src/client/pane-dnd.ts
+new file mode 100644
+index 00000000..c40a4523
+--- /dev/null
++++ b/packages/client/ui-layout/src/client/pane-dnd.ts
+@@ -0,0 +1,588 @@
++/**
++ * Sishi desk drag-and-drop between composed conversation panes. Attached to the
++ * pane grid; owns a fixed overlay layer holding the paper-slip ghost, the ink
++ * trail canvas, and the gooey seam bridge. Sources are file cards, file links,
++ * path-like inline code, or a text selection inside a pane. Dropping into
++ * another pane's composer inserts an `@path` mention or the quoted text via a
++ * synthetic paste, so each pane's own session draft receives it.
++ */
++import css from './PaneDnd.module.css'
++
++type Payload =
++  | { readonly kind: 'file'; readonly path: string; readonly label: string }
++  | { readonly kind: 'text'; readonly text: string; readonly label: string }
++
++type Dir = 1 | -1
++
++interface Point {
++  x: number
++  y: number
++  t: number
++}
++
++interface Speck extends Point {
++  readonly r: number
++  vx: number
++  vy: number
++}
++
++interface Ripple {
++  readonly x: number
++  readonly y: number
++  readonly t: number
++}
++
++interface PaneRect {
++  readonly left: number
++  readonly right: number
++  readonly top: number
++  readonly bottom: number
++}
++
++interface Drag {
++  readonly payload: Payload
++  readonly srcEl: HTMLElement
++  readonly srcIndex: number
++  readonly pointerId: number
++  readonly startX: number
++  readonly startY: number
++  active: boolean
++  x: number
++  y: number
++  gx: number
++  gy: number
++  tension: number
++  stretch: number
++  dir: Dir
++  seamX: number | null
++  broken: boolean
++  targetIndex: number | null
++  highlight: HTMLElement | null
++  readonly trail: Point[]
++  readonly specks: Speck[]
++  readonly ripples: Ripple[]
++  readonly rippleEls: SVGCircleElement[]
++  lastT: number
++}
++
++const SVG_NS = 'http://www.w3.org/2000/svg'
++/** CSS module class lookup with a safe fallback for the generated declaration's optional values. */
++const k = (value: string | undefined): string => value ?? ''
++const SEASONS = ['春', '夏', '秋', '冬'] as const
++const STICK = 64
++const RELEASE = 72
++const TRAIL_MS = 520
++const ACTIVATE_DISTANCE = 7
++
++/** @param path - file path or filename shown in the transcript. @returns the trailing path segment. */
++function basename(path: string): string {
++  const parts = path.split(/[\\/]/u).filter(Boolean)
++  return parts[parts.length - 1] ?? path
++}
++
++/** @param text - candidate token. @returns whether it reads as one file path or filename. */
++function looksLikePath(text: string): boolean {
++  if (text.length < 2 || text.length > 400 || /[\r\n]/u.test(text)) return false
++  if (/^[A-Za-z]:[\\/]/u.test(text)) return true
++  if (/\s/u.test(text)) return false
++  if (/[\\/]/u.test(text)) return true
++  return /^[\w.-]+\.[A-Za-z0-9]{1,8}$/u.test(text)
++}
++
++/** @param path - mentioned path. @returns the composer's `@path` / `@"path"` grammar token. */
++function mentionOf(path: string): string {
++  return /\s/u.test(path) ? `@"${path}"` : `@${path}`
++}
++
++/** @param pane - one composed pane element. @returns the drag payload captured at its pointer, if any. */
++function payloadAt(pane: HTMLElement, target: Element): Payload | null {
++  const selection = window.getSelection()
++  if (selection !== null && !selection.isCollapsed && selection.rangeCount > 0) {
++    const range = selection.getRangeAt(0)
++    const node = range.commonAncestorContainer
++    const root = node.nodeType === 1 ? node as Element : node.parentElement
++    if (root !== null && pane.contains(root)
++      && root.closest('[contenteditable="true"], [data-composer-card]') === null) {
++      const text = selection.toString().trim()
++      if (text !== '') {
++        if (looksLikePath(text)) return { kind: 'file', path: text, label: basename(text) }
++        return { kind: 'text', text: text.slice(0, 4000), label: '摘录' }
++      }
++    }
++  }
++  const presented = target.closest('[data-presented-file]')
++  if (presented !== null) {
++    const holder = presented.querySelector('button[title]')
++    const path = holder?.getAttribute('title') ?? ''
++    if (path !== '') return { kind: 'file', path, label: basename(path) }
++  }
++  const link = target.closest('a[title]')
++  if (link !== null) {
++    const path = link.getAttribute('title') ?? ''
++    if (looksLikePath(path)) return { kind: 'file', path, label: basename(path) }
++  }
++  const changed = target.closest('[data-changed-files] [title]')
++  if (changed !== null) {
++    const path = changed.getAttribute('title') ?? ''
++    if (looksLikePath(path)) return { kind: 'file', path, label: basename(path) }
++  }
++  const code = target.closest('code')
++  if (code !== null) {
++    const text = (code.textContent ?? '').trim()
++    if (looksLikePath(text)) return { kind: 'file', path: text, label: basename(text) }
++  }
++  return null
++}
++
++/**
++ * Insert a payload into the pane's composer draft via a synthetic paste event,
++ * focused first so the composer's own editor handles the text.
++ * @param pane - target pane element.
++ * @param payload - file mention or quoted text.
++ * @returns whether the draft changed.
++ */
++function insertIntoPane(pane: HTMLElement, payload: Payload): boolean {
++  const editable = pane.querySelector<HTMLElement>('[contenteditable="true"]')
++  if (editable === null) return false
++  editable.focus({ preventScroll: true })
++  const text = payload.kind === 'file'
++    ? `${mentionOf(payload.path)} `
++    : payload.text.endsWith('\n') ? payload.text : `${payload.text}\n`
++  const before = editable.innerText
++  const transfer = new DataTransfer()
++  transfer.setData('text/plain', text)
++  const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: transfer })
++  const notHandled = editable.dispatchEvent(event)
++  if (!notHandled) return true
++  try {
++    document.execCommand('insertText', false, text)
++  } catch (error) {
++    if (!(error instanceof Error)) throw error
++  }
++  return editable.innerText !== before || editable.textContent !== before
++}
++
++/**
++ * Attach the drag layer to a rendered pane grid.
++ * @param grid - `.paneGrid` element whose direct children carry `data-pane-index`.
++ * @returns disposer removing the layer and every listener.
++ */
++export function attachPaneDnd(grid: HTMLElement): () => void {
++  const layer = document.createElement('div')
++  layer.className = k(css.layer)
++  layer.setAttribute('aria-hidden', 'true')
++  const canvas = document.createElement('canvas')
++  canvas.className = k(css.trail)
++  const bridge = document.createElementNS(SVG_NS, 'svg')
++  bridge.setAttribute('class', k(css.bridge))
++  const defs = document.createElementNS(SVG_NS, 'defs')
++  defs.innerHTML = '<filter id="sishi-goo" x="-50%" y="-50%" width="200%" height="200%">'
++    + '<feGaussianBlur in="SourceGraphic" stdDeviation="6" result="blur"/>'
++    + '<feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -10" result="goo"/>'
++    + '</filter>'
++  const ripples = document.createElementNS(SVG_NS, 'g')
++  const goo = document.createElementNS(SVG_NS, 'g')
++  goo.setAttribute('class', k(css.goo))
++  const seamDot = document.createElementNS(SVG_NS, 'circle')
++  seamDot.setAttribute('class', k(css.bridgeCircle))
++  const ghostDot = document.createElementNS(SVG_NS, 'circle')
++  ghostDot.setAttribute('class', k(css.bridgeCircle))
++  const neck = document.createElementNS(SVG_NS, 'line')
++  neck.setAttribute('class', k(css.bridgeNeck))
++  goo.append(seamDot, ghostDot, neck)
++  bridge.append(defs, ripples, goo)
++  const ghost = document.createElement('div')
++  ghost.className = k(css.ghost)
++  const seal = document.createElement('span')
++  seal.className = k(css.seal)
++  seal.textContent = '笺'
++  const meta = document.createElement('span')
++  meta.className = k(css.meta)
++  const nameEl = document.createElement('span')
++  nameEl.className = k(css.name)
++  const subEl = document.createElement('span')
++  subEl.className = k(css.sub)
++  meta.append(nameEl, subEl)
++  ghost.append(seal, meta)
++  const toast = document.createElement('div')
++  toast.className = k(css.toast)
++  layer.append(canvas, bridge, ghost, toast)
++  document.body.append(layer)
++
++  const ctx = canvas.getContext('2d')
++  let drag: Drag | null = null
++  let raf = 0
++  let swallowClick = false
++  let toastTimer = 0
++
++  /** @returns current direct-child panes ordered left to right. */
++  const paneEls = (): HTMLElement[] =>
++    [...grid.children].filter((el): el is HTMLElement => el instanceof HTMLElement && el.dataset.paneIndex !== undefined)
++
++  /** @returns viewport rects for the current panes. */
++  const paneRects = (): PaneRect[] => paneEls().map((el) => {
++    const r = el.getBoundingClientRect()
++    return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }
++  })
++
++  /** @param d - active drag. @returns the season name for a pane index. */
++  const seasonOf = (index: number): string => `${SEASONS[index % SEASONS.length] ?? '春'}案`
++
++  const resizeCanvas = (): void => {
++    const dpr = Math.min(window.devicePixelRatio || 1, 2)
++    const w = window.innerWidth * dpr
++    const h = window.innerHeight * dpr
++    if (canvas.width !== w || canvas.height !== h) {
++      canvas.width = w
++      canvas.height = h
++    }
++  }
++
++  const setHighlight = (d: Drag, next: HTMLElement | null): void => {
++    if (d.highlight === next) return
++    d.highlight?.classList.remove(k(css.paneDrop))
++    d.highlight = next
++    next?.classList.add(k(css.paneDrop))
++  }
++
++  const spawnRipple = (d: Drag, x: number, y: number): void => {
++    d.ripples.push({ x, y, t: performance.now() })
++  }
++
++  const updateDrag = (d: Drag, x: number, y: number, now: number): void => {
++    d.x = x
++    d.y = y
++    d.trail.push({ x, y, t: now })
++    if (d.trail.length > 200) d.trail.splice(0, d.trail.length - 200)
++    const speed = Math.hypot(x - d.gx, y - d.gy)
++    if (speed > 14 && Math.random() < 0.55) {
++      const angle = Math.random() * Math.PI * 2
++      d.specks.push({
++        x, y, t: now,
++        r: 0.7 + Math.random() * 1.7,
++        vx: Math.cos(angle) * (0.4 + Math.random() * 1.6),
++        vy: Math.sin(angle) * (0.4 + Math.random() * 1.6),
++      })
++      if (d.specks.length > 60) d.specks.shift()
++    }
++    const panes = paneEls()
++    const rects = paneRects()
++    const under = rects.findIndex(r => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)
++    const srcRect = rects[d.srcIndex]
++    if (srcRect === undefined) return
++    const inOther = under !== -1 && under !== d.srcIndex
++    let seamX: number | null = null
++    let dir: Dir = 1
++    let target: number | null = null
++    if (inOther) {
++      dir = under > d.srcIndex ? 1 : -1
++      seamX = dir === 1 ? srcRect.right : srcRect.left
++      const beyond = dir === 1 ? x - seamX : seamX - x
++      const stretch = Math.min(1, Math.max(0, beyond / RELEASE))
++      const wasBroken = d.broken
++      d.broken = beyond > RELEASE
++      d.stretch = d.broken ? 0 : stretch
++      d.tension = d.broken ? 0 : 1
++      if (d.broken && !wasBroken) spawnRipple(d, seamX, y)
++      if (d.broken) target = under
++    } else if (under === d.srcIndex) {
++      const dl = x - srcRect.left
++      const dr = srcRect.right - x
++      if (d.srcIndex > 0 && dl < STICK) {
++        seamX = srcRect.left
++        dir = -1
++        d.tension = Math.max(0, 1 - dl / STICK)
++      } else if (d.srcIndex < panes.length - 1 && dr < STICK) {
++        seamX = srcRect.right
++        dir = 1
++        d.tension = Math.max(0, 1 - dr / STICK)
++      } else {
++        d.tension = 0
++      }
++      d.stretch = 0
++      if (d.broken) spawnRipple(d, d.seamX ?? x, y)
++      d.broken = false
++    } else {
++      d.tension = 0
++      d.stretch = 0
++      if (d.broken) spawnRipple(d, d.seamX ?? x, y)
++      d.broken = false
++    }
++    d.seamX = seamX
++    d.dir = dir
++    d.targetIndex = target
++    setHighlight(d, target === null ? null : panes[target] ?? null)
++  }
++
++  const render = (now: number): void => {
++    const d = drag
++    if (d === null || !d.active) return
++    const panes = paneEls()
++    const rects = paneRects()
++    const srcRect = rects[d.srcIndex]
++
++    // Paper-slip ghost: sticks at the seam while tension is held, snaps to cursor once broken.
++    const seam = d.seamX
++    const stuck = seam !== null && !d.broken
++    const targetGx = stuck ? seam - d.dir * 30 : d.x
++    const targetGy = stuck && srcRect !== undefined
++      ? Math.min(Math.max(d.y, srcRect.top + 40), srcRect.bottom - 40)
++      : d.y
++    const ease = stuck ? 0.28 : 0.5
++    d.gx += (targetGx - d.gx) * ease
++    d.gy += (targetGy - d.gy) * ease
++    const stretch = d.stretch
++    const tilt = Math.max(-7, Math.min(7, (d.x - d.gx) * 0.16))
++    ghost.style.transform = `translate3d(${d.gx}px, ${d.gy}px, 0) translate(-50%, -50%) `
++      + `rotate(${tilt.toFixed(2)}deg) scale(${(1 + 0.06 * stretch).toFixed(3)}, ${(1 - 0.04 * stretch).toFixed(3)})`
++
++    // Ink trail.
++    if (ctx !== null) {
++      const dpr = Math.min(window.devicePixelRatio || 1, 2)
++      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
++      ctx.clearRect(0, 0, window.innerWidth, window.innerHeight)
++      const style = getComputedStyle(document.documentElement)
++      const ink = style.getPropertyValue('--dsw-alias-label-primary').trim() || '#2a231b'
++      ctx.lineCap = 'round'
++      ctx.strokeStyle = ink
++      ctx.fillStyle = ink
++      for (let i = 1; i < d.trail.length; i += 1) {
++        const a = d.trail[i]
++        const b = d.trail[i - 1]
++        if (a === undefined || b === undefined) continue
++        const age = (now - a.t) / TRAIL_MS
++        if (age >= 1) continue
++        const k = 1 - age
++        ctx.globalAlpha = 0.05 + 0.5 * k * k
++        ctx.lineWidth = 0.8 + 9 * k * k
++        ctx.beginPath()
++        ctx.moveTo(b.x, b.y)
++        ctx.lineTo(a.x, a.y)
++        ctx.stroke()
++      }
++      const head = d.trail[d.trail.length - 1]
++      if (head !== undefined) {
++        ctx.globalAlpha = 0.5
++        ctx.beginPath()
++        ctx.arc(head.x, head.y, 4.2, 0, Math.PI * 2)
++        ctx.fill()
++      }
++      for (let i = d.specks.length - 1; i >= 0; i -= 1) {
++        const s = d.specks[i]
++        if (s === undefined) continue
++        const age = (now - s.t) / TRAIL_MS
++        if (age >= 1) { d.specks.splice(i, 1); continue }
++        s.x += s.vx
++        s.y += s.vy
++        s.vx *= 0.96
++        s.vy *= 0.96
++        ctx.globalAlpha = 0.45 * (1 - age)
++        ctx.beginPath()
++        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2)
++        ctx.fill()
++      }
++      ctx.globalAlpha = 1
++    }
++    while (d.trail.length > 0 && now - (d.trail[0]?.t ?? now) >= TRAIL_MS) d.trail.shift()
++
++    // Gooey seam bridge.
++    const bridgeIntensity = d.seamX === null || d.broken ? 0 : Math.max(d.tension, d.stretch)
++    if (d.seamX !== null && bridgeIntensity > 0.02 && srcRect !== undefined) {
++      const seamY = Math.min(Math.max(d.y, srcRect.top + 40), srcRect.bottom - 40)
++      const gxEdge = d.gx - d.dir * 34
++      seamDot.setAttribute('cx', String(d.seamX))
++      seamDot.setAttribute('cy', String(seamY))
++      seamDot.setAttribute('r', String(7 + 7 * d.tension))
++      ghostDot.setAttribute('cx', String(gxEdge))
++      ghostDot.setAttribute('cy', String(d.gy))
++      ghostDot.setAttribute('r', String(11 + 5 * d.stretch))
++      neck.setAttribute('x1', String(d.seamX))
++      neck.setAttribute('y1', String(seamY))
++      neck.setAttribute('x2', String(gxEdge))
++      neck.setAttribute('y2', String(d.gy))
++      neck.setAttribute('stroke-width', String(8 + 16 * bridgeIntensity))
++      bridge.style.opacity = '1'
++      bridge.style.color = d.stretch > 0.45
++        ? 'var(--dsw-alias-brand-primary, #a63d2f)'
++        : 'var(--dsw-alias-label-primary, #2a231b)'
++    } else {
++      bridge.style.opacity = '0'
++    }
++    for (let i = d.ripples.length - 1; i >= 0; i -= 1) {
++      const rp = d.ripples[i]
++      if (rp !== undefined && now - rp.t >= 460) d.ripples.splice(i, 1)
++    }
++    while (d.rippleEls.length < d.ripples.length) {
++      const el = document.createElementNS(SVG_NS, 'circle')
++      el.setAttribute('class', k(css.ripple))
++      ripples.append(el)
++      d.rippleEls.push(el)
++    }
++    while (d.rippleEls.length > d.ripples.length) d.rippleEls.pop()?.remove()
++    d.ripples.forEach((rp, i) => {
++      const el = d.rippleEls[i]
++      if (el === undefined) return
++      const age = Math.min(1, Math.max(0, (now - rp.t) / 460))
++      el.setAttribute('cx', String(rp.x))
++      el.setAttribute('cy', String(rp.y))
++      el.setAttribute('r', String(6 + 28 * age))
++      el.setAttribute('opacity', String(0.55 * (1 - age)))
++    })
++    void panes
++  }
++
++  const tick = (now: number): void => {
++    if (drag === null || !drag.active) { raf = 0; return }
++    render(now)
++    raf = requestAnimationFrame(tick)
++  }
++
++  const activate = (d: Drag): void => {
++    d.active = true
++    layer.classList.add(k(css.layerOn))
++    resizeCanvas()
++    grid.classList.add(k(css.dragging))
++    d.srcEl.classList.add(k(css.paneSource))
++    nameEl.textContent = d.payload.label
++    subEl.textContent = `${d.payload.kind === 'file' ? '文档' : '摘录'} · ${seasonOf(d.srcIndex)}`
++    bridge.style.opacity = '0'
++    ghost.style.opacity = '1'
++    updateDrag(d, d.x, d.y, performance.now())
++    render(performance.now())
++    if (raf === 0) raf = requestAnimationFrame(tick)
++  }
++
++  const cleanup = (): void => {
++    const d = drag
++    if (d === null) return
++    if (raf !== 0) { cancelAnimationFrame(raf); raf = 0 }
++    setHighlight(d, null)
++    d.srcEl.classList.remove(k(css.paneSource))
++    grid.classList.remove(k(css.dragging))
++    layer.classList.remove(k(css.layerOn))
++    const dpr = Math.min(window.devicePixelRatio || 1, 2)
++    if (ctx !== null) {
++      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
++      ctx.clearRect(0, 0, window.innerWidth, window.innerHeight)
++    }
++    bridge.style.opacity = '0'
++    drag = null
++  }
++
++  const showToast = (text: string, x: number, y: number): void => {
++    toast.textContent = text
++    toast.style.left = `${x}px`
++    toast.style.top = `${y}px`
++    toast.classList.add(k(css.toastOn))
++    window.clearTimeout(toastTimer)
++    toastTimer = window.setTimeout(() => { toast.classList.remove(k(css.toastOn)) }, 1800)
++  }
++
++  const onDown = (e: PointerEvent): void => {
++    if (e.button !== 0 || e.pointerType === 'touch') return
++    if (drag !== null) return
++    const target = e.target
++    if (!(target instanceof Element)) return
++    if (target.closest('input, textarea, select, [contenteditable="true"], [data-composer-card], [data-sishi-desk]') !== null) return
++    const pane = target.closest('[data-pane-index]')
++    if (!(pane instanceof HTMLElement) || pane.parentElement !== grid) return
++    const index = Number(pane.dataset.paneIndex)
++    if (!Number.isInteger(index)) return
++    const payload = payloadAt(pane, target)
++    if (payload === null) return
++    drag = {
++      payload, srcEl: pane, srcIndex: index, pointerId: e.pointerId,
++      startX: e.clientX, startY: e.clientY, active: false,
++      x: e.clientX, y: e.clientY, gx: e.clientX, gy: e.clientY,
++      tension: 0, stretch: 0, dir: 1, seamX: null, broken: false,
++      targetIndex: null, highlight: null, trail: [], specks: [], ripples: [], rippleEls: [],
++      lastT: performance.now(),
++    }
++  }
++
++  const onMove = (e: PointerEvent): void => {
++    const d = drag
++    if (d === null || e.pointerId !== d.pointerId) return
++    if (!d.active) {
++      if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < ACTIVATE_DISTANCE) return
++      d.x = e.clientX
++      d.y = e.clientY
++      d.gx = e.clientX
++      d.gy = e.clientY
++      activate(d)
++      return
++    }
++    e.preventDefault()
++    updateDrag(d, e.clientX, e.clientY, performance.now())
++    render(performance.now())
++  }
++
++  const onUp = (e: PointerEvent): void => {
++    const d = drag
++    if (d === null || e.pointerId !== d.pointerId) return
++    if (!d.active) { drag = null; return }
++    updateDrag(d, e.clientX, e.clientY, performance.now())
++    render(performance.now())
++    const targetIndex = d.broken ? d.targetIndex : null
++    if (targetIndex !== null && targetIndex !== d.srcIndex) {
++      const pane = paneEls()[targetIndex]
++      if (pane !== undefined && insertIntoPane(pane, d.payload)) {
++        const rect = pane.getBoundingClientRect()
++        const what = d.payload.kind === 'file' ? `《${d.payload.label}》` : '摘录'
++        showToast(`${what}已落入 · ${seasonOf(targetIndex)}`, (rect.left + rect.right) / 2, rect.bottom - 64)
++      }
++    }
++    swallowClick = true
++    window.setTimeout(() => { swallowClick = false }, 350)
++    cleanup()
++  }
++
++  const onCancel = (e: PointerEvent): void => {
++    if (drag === null || e.pointerId !== drag.pointerId) return
++    if (drag.active) swallowClick = true
++    cleanup()
++  }
++
++  const onKey = (e: KeyboardEvent): void => {
++    if (e.key === 'Escape' && drag !== null) {
++      if (drag.active) swallowClick = true
++      cleanup()
++    }
++  }
++
++  const onClick = (e: MouseEvent): void => {
++    if (!swallowClick) return
++    swallowClick = false
++    e.preventDefault()
++    e.stopPropagation()
++  }
++
++  const onDragStart = (e: Event): void => {
++    if (drag !== null && drag.active) e.preventDefault()
++  }
++
++  const onBlur = (): void => { cleanup() }
++
++  document.addEventListener('pointerdown', onDown, true)
++  window.addEventListener('pointermove', onMove, true)
++  window.addEventListener('pointerup', onUp, true)
++  window.addEventListener('pointercancel', onCancel, true)
++  window.addEventListener('blur', onBlur)
++  document.addEventListener('keydown', onKey, true)
++  document.addEventListener('click', onClick, true)
++  document.addEventListener('dragstart', onDragStart, true)
++
++  return () => {
++    cleanup()
++    window.clearTimeout(toastTimer)
++    document.removeEventListener('pointerdown', onDown, true)
++    window.removeEventListener('pointermove', onMove, true)
++    window.removeEventListener('pointerup', onUp, true)
++    window.removeEventListener('pointercancel', onCancel, true)
++    window.removeEventListener('blur', onBlur)
++    document.removeEventListener('keydown', onKey, true)
++    document.removeEventListener('click', onClick, true)
++    document.removeEventListener('dragstart', onDragStart, true)
++    layer.remove()
++  }
++}
+diff --git a/packages/client/ui-layout/src/client/stores.ts b/packages/client/ui-layout/src/client/stores.ts
+index 04367b75..f3e429a9 100644
+--- a/packages/client/ui-layout/src/client/stores.ts
++++ b/packages/client/ui-layout/src/client/stores.ts
+@@ -24,6 +24,8 @@ type LayoutState = {
+     activePanelId: MainPanelId | null
+   }
+   layoutInfo: LayoutInfo
++  /** Sessions composed as extra conversation panes beside the main one. */
++  panes: string[]
+ }
+ 
+ type LayoutInfo = {
+@@ -69,6 +71,7 @@ type LayoutActions = {
+   setRightbar: (draft: LayoutState, px: number) => void
+   openRightbar: (draft: LayoutState, track: boolean, fullscreen: boolean) => void
+   closeRightbar: (draft: LayoutState) => void
++  setPanes: (draft: LayoutState, sessionIds: readonly string[]) => void
+ }
+ 
+ /** The width preferences saved across reloads. */
+@@ -111,6 +114,7 @@ export function createLayoutStore(saved?: unknown): EngineStoreHandle<LayoutStat
+   const handle = defineStore({
+     init: (): LayoutState => ({
+       panelInfo: { activePanelId: null },
++      panes: [],
+       layoutInfo: {
+         sidebar: widths.sidebar,
+         viewportWidth: window.innerWidth,
+@@ -127,6 +131,9 @@ export function createLayoutStore(saved?: unknown): EngineStoreHandle<LayoutStat
+         d.panelInfo.activePanelId = panelId
+         if (d.layoutInfo.viewportWidth < SIDEBAR_DRAWER_BREAKPOINT) d.layoutInfo.narrowExpanded = false
+       },
++      setPanes: (d, sessionIds: readonly string[]) => {
++        d.panes = [...sessionIds]
++      },
+       retainMainPanels: (d, panelIds: readonly string[]) => {
+         if (d.panelInfo.activePanelId !== null && !panelIds.includes(d.panelInfo.activePanelId)) {
+           d.panelInfo.activePanelId = null
+diff --git a/packages/client/ui-renderer/src/client/scoped-slots.tsx b/packages/client/ui-renderer/src/client/scoped-slots.tsx
+index 84685a82..d0fca8d7 100644
+--- a/packages/client/ui-renderer/src/client/scoped-slots.tsx
++++ b/packages/client/ui-renderer/src/client/scoped-slots.tsx
+@@ -1394,6 +1394,20 @@ function HocOutlet({ ownerProps, renderLayers, children }: {
+  */
+ const ANCHOR_STYLE = { display: 'contents' } as const
+ 
++/**
++ * Subscribe an outlet to a binding source the owner passed explicitly.
++ * @param source - per-outlet binding source from the render options.
++ * @returns the current binding, or undefined to keep the inherited scope.
++ */
++function useExplicitScopeBinding(source: HostObservable<StandardSourceBinding> | undefined): StandardSourceBinding | undefined {
++  const subscribe = useCallback(
++    (notify: () => void) => source === undefined ? () => {} : source.subscribe(notify),
++    [source],
++  )
++  const read = useCallback(() => source?.getSnapshot(), [source])
++  return useSyncExternalStore(subscribe, read)
++}
++
+ function SlotOutlet({ slotKey, ownerProps, opts, declaredInline, moduleName }: {
+   slotKey: string
+   ownerProps: object
+@@ -1410,7 +1424,12 @@ function SlotOutlet({ slotKey, ownerProps, opts, declaredInline, moduleName }: {
+   // Locale revision tick: a locale switch re-renders every outlet, and entry
+   // bodies re-derive their `t` seat at the new revision (fresh identity).
+   useLocaleRevision(host.locale)
+-  const scopeBinding = useScopeBinding()
++  const inheritedScopeBinding = useScopeBinding()
++  // A composed shell may pass an explicit binding for this outlet (one
++  // conversation pane each); the observable is subscribed here so the pane
++  // re-renders as its Session materializes.
++  const explicitScopeBinding = useExplicitScopeBinding(opts?.scopeBinding)
++  const scopeBinding = explicitScopeBinding ?? inheritedScopeBinding
+   const spec = host.specOf(slotKey)
+   // Retained elements keep their declaration's anchor after unload, but never
+   // use that declaration to dispatch entries while the live spec is absent.
+@@ -1424,7 +1443,11 @@ function SlotOutlet({ slotKey, ownerProps, opts, declaredInline, moduleName }: {
+     const Anchor = declaredInline ? 'span' : 'div'
+     return <Anchor data-slot={slotKey} style={ANCHOR_STYLE} />
+   }
+-  return renderOutletContent(host, slotKey, ownerProps, opts, scopeBinding, spec, moduleName)
++  return (
++    <ScopeBindingProvider binding={scopeBinding}>
++      {renderOutletContent(host, slotKey, ownerProps, opts, scopeBinding, spec, moduleName)}
++    </ScopeBindingProvider>
++  )
+ }
+ 
+ /** Kind dispatch behind the outlet anchor (single/keyed/list/chain/hoc, fallbacks, crash faces). */
+diff --git a/packages/client/ui-session/src/client/index.ts b/packages/client/ui-session/src/client/index.ts
+index b64d9ab9..b5b121b6 100644
+--- a/packages/client/ui-session/src/client/index.ts
++++ b/packages/client/ui-session/src/client/index.ts
+@@ -171,6 +171,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+ declare module '@deepseek-ai/dsh-api-session-controller/client' {
+   interface SessionReferenceSourceMap {
+     mainView: unknown
++    /** A composed pane that is not the main view's selection. */
++    paneView: unknown
+   }
+ }
+ 
+@@ -280,6 +282,12 @@ export class UiSession extends Service {
+   private readonly pendingListeners = new Set<() => void>()
+   private mainRetainId: SessionId | undefined
+   private disposeMainRetain = (): void => {}
++  /** Explicitly composed panes: one retained reference and one binding source per Session. */
++  private readonly panes = new Map<SessionId, {
++    readonly source: BindingSource
++    readonly unsubscribe: () => void
++    readonly release: () => void
++  }>()
+   private active = true
+   /**
+    * Read-only view of every Session's highest-precedence pending interaction. The snapshot keeps its
+@@ -322,6 +330,12 @@ export class UiSession extends Service {
+         const records = [...this.bindings.values]
+         this.bindings.clear()
+         for (const record of records) record.release()
++        const panes = [...this.panes.values()]
++        this.panes.clear()
++        for (const pane of panes) {
++          pane.unsubscribe()
++          pane.release()
++        }
+       }
+     }, 'ui-session: Session binding projection')
+   }
+@@ -342,6 +356,31 @@ export class UiSession extends Service {
+     return this.sourceFor(owner)
+   }
+ 
++  /**
++   * Retain one Session for an explicitly composed pane and project its binding.
++   * A composed shell renders several conversation panes at once, so every pane
++   * needs its own live binding while the Session stays retained.
++   * @param sessionId - the Session the pane renders.
++   * @returns the pane's binding source; absent until the Session materializes.
++   */
++  paneBinding(sessionId: SessionId): HostObservable<StandardSourceBinding> {
++    const cached = this.panes.get(sessionId)
++    if (cached !== undefined) return cached.source
++    const source = createBindingSource(this.absent.value)
++    const reference = this.sessions.retain(sessionId, { source: 'paneView' })
++    const sync = (): void => {
++      const owner = this.sessions.binding(sessionId)
++      const value = owner === undefined ? this.absent.value : this.sourceFor(owner).value
++      if (value === source.value) return
++      source.value = value
++      notifySubscribers(source.listeners, '[ui-session] pane binding')
++    }
++    const unsubscribe = this.sessions.list.subscribe(sync)
++    sync()
++    this.panes.set(sessionId, { source, unsubscribe, release: () => { reference.release() } })
++    return source
++  }
++
+   /**
+    * Keep `callback`'s effects installed while the current Peer may call
+    * `action` on one Session resource, with the semantics of
+diff --git a/packages/client/ui-slots/src/client/index.ts b/packages/client/ui-slots/src/client/index.ts
+index 74ad0c31..6693c51f 100644
+--- a/packages/client/ui-slots/src/client/index.ts
++++ b/packages/client/ui-slots/src/client/index.ts
+@@ -17,7 +17,7 @@ import type { FunctionComponent, ReactNode } from 'react'
+ import type {
+   BoundActions, HandleOf, PropsStore, SnapshotSelectorHook, StoreDecl,
+ } from '@deepseek-ai/dsh-client-store'
+-import type { HostObservable, KeyedStandardSource } from './renderer.ts'
++import type { HostObservable, KeyedStandardSource, StandardSourceBinding } from './renderer.ts'
+ 
+ export * from './store.ts'
+ export * from './renderer.ts'
+@@ -268,6 +268,12 @@ export interface RenderOpts<EntryKey extends string = string> {
+   fallback?: ReactNode
+   /** Type-erased runtime seat; PropsRenderSlots narrows or removes it per slot declaration. */
+   hookContext?: unknown
++  /**
++   * Explicit Session binding for the dispatched subtree, overriding the
++   * renderer's inherited scope. A composed shell (several conversation panes)
++   * passes one per pane so every outlet body resolves its own Session.
++   */
++  scopeBinding?: HostObservable<StandardSourceBinding>
+ }
+ 
+ /** renderSlotChain dispatch options. */
