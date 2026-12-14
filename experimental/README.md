@@ -44,3 +44,7 @@ cp bundle/renderer/client.js app/dsh/node_modules/@deepseek-ai/dsh-client-ui-ren
 ```
 
 风险自负：这不是插件，属于改宿主。卸载/升级 DSH 前请还原。
+
+## Desktop port (0.2.2-rc.5)
+
+`patch-desktop-0.2.2.mjs` derives the 0.2.2 desktop bundles (`session`, `renderer`, `layout`) into `desk-port/bundle/` from the pristine unpacked app tree; `install-desktop.mjs` backs up `resources/app.asar` to `app.asar.orig`, expands the app directory and overlays those bundles. Quit the desktop app completely before running it (`--status` / `--rollback` are supported). Tested against a 0.2.2-rc.5 client: four panes with season labels and independent composers. Drag-and-drop is not yet ported to 0.2.2.
