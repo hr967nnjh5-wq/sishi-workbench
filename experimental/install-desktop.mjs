@@ -75,7 +75,7 @@ function status() {
 
 function verifyBundles() {
   const markers = {
-    layout: ['sd-pane-grid', 'paneBinding'],
+    layout: ['sdp-grid', 'paneBinding'],
     renderer: ['useExplicitScopeBinding', 'ScopeBindingProvider'],
     session: ['paneBinding', 'paneView'],
   }
