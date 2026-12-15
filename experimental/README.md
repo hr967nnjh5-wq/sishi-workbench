@@ -23,7 +23,7 @@
 
 1. 会话按工作区隔离：副栏里的会话若属于未激活的工作区，只会渲染工作区选择空态。
 2. 改的是压缩过的 bundle，脆；升级 DSH 会覆盖，需重打。
-3. 没有做拖拽投递、没有跨案拖文件——本次只验证「同时显示 + 各自可交互」。
+3. 基础补丁只验证「同时显示 + 各自可交互」；拖拽投递、收起窗格是在桌面端移植版（`patch-desktop-0.2.2.mjs` + `desktop-bundle/`）里补上的。
 4. MainPanel 包了 try/catch，出错写 `window.__paneErr`，页面会静默不渲染（便于排障，不便于日用）。
 
 ## 试用（务必先备份）
@@ -47,4 +47,4 @@ cp bundle/renderer/client.js app/dsh/node_modules/@deepseek-ai/dsh-client-ui-ren
 
 ## Desktop port (0.2.2-rc.5)
 
-`patch-desktop-0.2.2.mjs` derives the 0.2.2 desktop bundles (`session`, `renderer`, `layout`) into `desk-port/bundle/` from the pristine unpacked app tree; `install-desktop.mjs` backs up `resources/app.asar` to `app.asar.orig`, expands the app directory and overlays those bundles. Quit the desktop app completely before running it (`--status` / `--rollback` are supported). Tested against a 0.2.2-rc.5 client: four panes with season labels and independent composers. Drag-and-drop is not yet ported to 0.2.2.
+`patch-desktop-0.2.2.mjs` derives the 0.2.2 desktop bundles (`session`, `renderer`, `layout`) into `desk-port/bundle/` from the pristine unpacked app tree; `install-desktop.mjs` backs up `resources/app.asar` to `app.asar.orig`, expands the app directory and overlays those bundles. Quit the desktop app completely before running it (`--status` / `--rollback` are supported). Tested against a 0.2.2-rc.5 client: four panes with season labels and independent composers, collapsible panes, and cross-pane drag-and-drop (`desktop-dnd/pane-dnd.{js,css}` extracted from the 0.3.0 layout bundle and injected into the 0.2.2 layout bundle): drag a presented-file card, path-like `<code>`, titled link, changed-file row, or a text selection into another pane's composer to insert `@path` or a quote. No auto-send.
