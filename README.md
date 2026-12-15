@@ -1,11 +1,13 @@
 # 四时书案 · Sishi Desk
 
-把 **DeepSeek Harness 桌面端（0.2.2-rc.5）** 的界面换成宣纸与墨的视觉皮肤，并给主工作区加上「四时书案」：默认仍是单会话，需要时点右上角「并案」，从按工作区归类的会话里挑最多 3 个，和当前会话并排成一案多窗（2–4 案）；文档签 / 摘录可以跨窗格拖拽投递。
+把 **DeepSeek Harness 桌面端（0.3.0-rc.2，同时保留 0.2.2-rc.5 旧版分支）** 的界面换成宣纸与墨的视觉皮肤，并给主工作区加上「四时书案」：默认仍是单会话，需要时点右上角「并案」，从按工作区归类的会话里挑最多 3 个，和当前会话并排成一案多窗（2–4 案）；文档签 / 摘录可以跨窗格拖拽投递。
 
 - **皮肤**（`skin/plugin/`，可独立安装的 DSH Web 插件）：暖纸底、墨字、朱砂点睛、宋体标题、极细纸纹。只动令牌与装饰层，不改布局、不接管交互。
-- **四时书案工作台**（`experimental/`，面向桌面端 0.2.2-rc.5 的已构建 bundle 补丁）：给宿主 `ui-session` / `ui-renderer` / `ui-layout` 的 `lib/client.js` 打小补丁（`paneBinding(sessionId)`、`SlotOutlet` 显式 `scopeBinding`、`MainPanel` 多案），不改源码、无需构建宿主；安装脚本自动备份与还原。
+- **四时书案工作台**（`experimental/`，面向桌面端 0.3.0-rc.2 / 0.2.2-rc.5 的已构建 bundle 补丁）：给宿主 `ui-session` / `ui-renderer` / `ui-layout` 的 `lib/client.js` 打小补丁（`paneBinding(sessionId)`、`SlotOutlet` 显式 `scopeBinding`、`MainPanel` 多案），不改源码、无需构建宿主；安装脚本自动备份与还原。
 
-## 四时书案工作台（当前版本，桌面端 0.2.2-rc.5）
+## 四时书案工作台（当前版本，桌面端 0.3.0-rc.2）
+
+> **版本对照**：仓库提交的 `experimental/desktop-bundle/` 由 **DSH 0.3.0-rc.2** 构建（当前桌面端版本）。同一份 `patch-desktop.mjs` 也能按 0.2.2-rc.5 的 bundle 锚点重新生成（版本自动识别，旧脚本 `patch-desktop-0.2.2.mjs` 仍保留）。DSH 升级前请先 `node experimental/install-desktop.mjs --rollback`，升级后如宿主 bundle 锚点变化，重新跑 `patch-desktop.mjs` 适配。
 
 - **默认单案**：启动后和原生一样，只有一个会话和一个输入框。主区右上角、顶栏下方有一枚竖排「并案」小签。
 - **择案并览**：点「并案」弹出「择案并览」：全部会话按工作区分组、按最近活动排序、带相对时间；当前会话固定为第一案（标「本案」），再勾选 1–3 个会话，点「并案」后主区变为 2–4 案并排。
@@ -18,7 +20,7 @@
 
 ### 安装（克隆后可直接跑，Windows）
 
-前置：本机已安装 **DeepSeek Harness 桌面端 0.2.2-rc.5**（Windows 默认在 `%LOCALAPPDATA%\Programs\DeepSeek Harness`）与 Node.js 20+。构建产物（`experimental/desktop-bundle/`）已提交在仓库里，克隆后**不需要**构建宿主源码。
+前置：本机已安装 **DeepSeek Harness 桌面端 0.3.0-rc.2**（Windows 默认在 `%LOCALAPPDATA%\Programs\DeepSeek Harness`）与 Node.js 20+。构建产物（`experimental/desktop-bundle/`）已提交在仓库里，克隆后**不需要**构建宿主源码。
 
 ```bash
 git clone https://github.com/hr967nnjh5-wq/sishi-workbench.git
@@ -36,7 +38,7 @@ node scripts/install.mjs                     # 皮肤（默认就是 desktop pro
 - 自定义安装位置：`DSH_DESKTOP_RESOURCES="D:/path/to/DeepSeek Harness/resources" node experimental/install-desktop.mjs`
 - 安装皮肤：`node scripts/install.mjs --profile desktop`（备份后把 `skin/plugin` 复制进 profile，并在 `cordis.patch.yml` 追加 `@sishi/dsh-skin` 行；`--dry` 预览、`--uninstall` 卸载、`scripts/rollback.mjs` 还原）
 - 只想要皮肤、不要多窗格：只跑皮肤安装即可，别跑 `install-desktop.mjs`。
-- 本补丁是按 0.2.2-rc.5 的 client bundle 锚点写的；升级 DSH 桌面端前先 `--rollback`，升级后需要重新适配（脚本检测到非 0.2.2-rc.5 会给出警告）。
+- 本补丁按 **0.3.0-rc.2**（当前）与 **0.2.2-rc.5**（旧版）的 client bundle 锚点适配；升级 DSH 桌面端前先 `--rollback`，升级后如版本不在支持列表，脚本会警告，需要重新适配。
 
 ### 改工作台本身（维护者）
 
@@ -44,7 +46,7 @@ node scripts/install.mjs                     # 皮肤（默认就是 desktop pro
 
 ```bash
 node experimental/extract-app.mjs                  # 若 asar/app 不存在，从已安装的 app.asar(.orig) 展开
-node experimental/patch-desktop-0.2.2.mjs         # 读 asar/app 原始 bundle → 写 experimental/desktop-bundle/
+node experimental/patch-desktop.mjs               # 自动识别 0.3.x / 0.2.2 锚点；读 asar/app → 写 experimental/desktop-bundle/
 node experimental/install-desktop.mjs
 ```
 
@@ -138,8 +140,9 @@ node skin/build-client.mjs        # 把 CSS 嵌进 skin/plugin/client.js
 
 ```
 experimental/
-  install-desktop.mjs   桌面端 0.2.2-rc.5 安装 / 状态 / 还原脚本
+  install-desktop.mjs   桌面端 0.3.0-rc.2（兼容 0.2.2-rc.5 旧 bundle）安装 / 状态 / 还原脚本
   extract-app.mjs       从已安装的 app.asar(.orig) 展开 app 目录
+  patch-desktop.mjs     从 asar/app 生成桌面 bundle（自动识别 0.3.x / 0.2.2）
   patch-desktop-0.2.2.mjs  从 asar/app 生成桌面 bundle（读 desktop-panes/、desktop-dnd/）
   desktop-bundle/       已构建的三个 client bundle（随仓库提交）
   desktop-panes/        多案 MainPanel 源码（panes.js / panes.css）
@@ -167,7 +170,7 @@ demo/
 
 ## 已知限制
 
-- 四时书案多窗格通过替换桌面端 `resources/app.asar` 为展开目录 + 打过补丁的 client bundle 实现，属于**改宿主安装目录**，不是插件；DSH 桌面端升级会覆盖/失效，升级前先 `--rollback`。当前补丁只对 **0.2.2-rc.5** 的 bundle 锚点验证过；皮肤插件另可独立安装，兼容性随宿主令牌变化。
+- 四时书案多窗格通过替换桌面端 `resources/app.asar` 为展开目录 + 打过补丁的 client bundle 实现，属于**改宿主安装目录**，不是插件；DSH 桌面端升级会覆盖/失效，升级前先 `--rollback`。当前补丁对 **0.3.0-rc.2**（已在本机桌面端验证三案并排、收起、择案、纸笺拖拽层）与 **0.2.2-rc.5**（历史版本，锚点仍可生成）的 bundle 锚点适配过；皮肤插件另可独立安装，兼容性随宿主令牌变化。
 - 多案等宽，没有拖拽分隔条调整宽度；2–4 案。单案模式下「并案」入口在主区右上角（会话顶栏下方）。
 - 择案列表按工作区分组，但会话标题为「新会话」的很多，靠右侧相对时间区分。
 - 宿主改版重命名令牌或改 `main` 槽实现时，皮肤与补丁需要重新适配。

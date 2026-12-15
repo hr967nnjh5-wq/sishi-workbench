@@ -2,6 +2,8 @@
 // app. When the desktop app is running the script closes it, waits for exit,
 // swaps app.asar for the unpacked app tree with our patched bundles on top,
 // then relaunches it. The shipped app.asar is kept as app.asar.orig.
+// Bundles here target DSH desktop 0.3.0-rc.2 (0.2.2-rc.5 legacy bundles are
+// reproducible with patch-desktop.mjs's 0.2.2 branch).
 //
 // Usage:  node install-desktop.mjs             (deploy, restarts app)
 //         node install-desktop.mjs --status    (report current state)
@@ -25,6 +27,7 @@ const staged = process.env.DSH_DESKTOP_APP_TREE ?? path.join(root, 'asar', 'app'
 const bundles = path.join(here, 'desktop-bundle')
 const mode = process.argv[2] ?? '--deploy'
 const noRestart = process.argv.includes('--no-restart')
+const SUPPORTED_VERSIONS = ['0.3.0-rc.2', '0.2.2-rc.5']
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 
 function ps(script) {
@@ -97,8 +100,8 @@ function deploy() {
     }
     try {
       const version = JSON.parse(fs.readFileSync(path.join(staged, 'package.json'), 'utf8')).version
-      if (version !== '0.2.2-rc.5') {
-        console.warn(`警告: 检测到 DSH 桌面端 ${version}，本补丁只针对 0.2.2-rc.5 构建，布局包可能不兼容；请安装 0.2.2-rc.5 后重试。`)
+      if (!SUPPORTED_VERSIONS.includes(version)) {
+        console.warn(`警告: 检测到 DSH 桌面端 ${version}，本仓库的 desktop-bundle 针对 ${SUPPORTED_VERSIONS.join(' / ')} 构建；如不兼容请先更新 desktop-bundle 或回滚。`)
       }
     } catch { /* version only for the hint above */ }
     console.log('展开 app 目录到 resources/app（约 500MB，请稍候）…')

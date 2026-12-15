@@ -17,7 +17,7 @@ const out = flag('--out') ?? process.env.DSH_DESKTOP_APP_TREE ?? path.join(root,
 const asar = fs.existsSync(path.join(resources, 'app.asar')) ? path.join(resources, 'app.asar') : path.join(resources, 'app.asar.orig')
 const unpacked = path.join(resources, 'app.asar.unpacked')
 
-if (!fs.existsSync(asar)) throw new Error(`找不到 app.asar: ${path.join(resources, 'app.asar')}（先安装 DeepSeek Harness 桌面端 0.2.2-rc.5）`)
+if (!fs.existsSync(asar)) throw new Error(`找不到 app.asar: ${path.join(resources, 'app.asar')}（先安装 DeepSeek Harness 桌面端 0.3.0-rc.2）`)
 if (fs.existsSync(out) && !args.includes('--force')) {
   console.log(`已存在展开目录，跳过: ${out}（加 --force 重新展开）`)
   process.exit(0)
