@@ -1,4 +1,4 @@
 @echo off
 chcp 65001 >nul
-node "%~dp0..\repo\experimental\install-desktop.mjs" %*
+node "%~dp0install-desktop.mjs" %*
 pause

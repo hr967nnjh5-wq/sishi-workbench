@@ -24,7 +24,10 @@
 git clone https://github.com/hr967nnjh5-wq/sishi-workbench.git
 cd sishi-workbench
 node experimental/install-desktop.mjs
+node scripts/install.mjs                     # 皮肤（默认就是 desktop profile；--profile web 可装 web 端）
 ```
+
+不想敲命令：克隆后直接双击 `experimental\install-desktop.cmd`（多窗格）和 `scripts\install-skin.cmd`（皮肤）也可以，窗口会停住显示结果。
 
 脚本做的事：关闭正在运行的 DSH 桌面端 → 用 `experimental/extract-app.mjs` 把已安装的 `resources/app.asar` 展开到 `resources/app`（原 `app.asar` 改名为 `app.asar.orig` 备份；展开目录缓存在仓库 `asar/app`，约 500MB，已 `.gitignore`）→ 覆盖三个已构建的 client bundle → 重启桌面端。
 
