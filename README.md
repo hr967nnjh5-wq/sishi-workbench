@@ -1,24 +1,53 @@
 # 四时书案 · Sishi Desk
 
-把 **DeepSeek Harness Web 界面**换成宣纸与墨的视觉皮肤，并把主工作区做成**四时书案**：四扇独立、可各自对话的窗格并排在一张案面上，文档签 / 摘录可以跨窗格、跨工作区拖拽投递。
+把 **DeepSeek Harness 桌面端（0.2.2-rc.5）** 的界面换成宣纸与墨的视觉皮肤，并给主工作区加上「四时书案」：默认仍是单会话，需要时点右上角「并案」，从按工作区归类的会话里挑最多 3 个，和当前会话并排成一案多窗（2–4 案）；文档签 / 摘录可以跨窗格拖拽投递。
 
 - **皮肤**（`skin/plugin/`，可独立安装的 DSH Web 插件）：暖纸底、墨字、朱砂点睛、宋体标题、极细纸纹。只动令牌与装饰层，不改布局、不接管交互。
-- **四窗格工作台**（`patches/multi-pane.patch`，宿主源码补丁）：`ui-layout` / `ui-slots` / `ui-renderer` / `ui-session` 四处小改，让 `main` 槽可以在一屏里并排挂四扇真实会话，并加上纸笺拖拽层。
+- **四时书案工作台**（`experimental/`，面向桌面端 0.2.2-rc.5 的已构建 bundle 补丁）：给宿主 `ui-session` / `ui-renderer` / `ui-layout` 的 `lib/client.js` 打小补丁（`paneBinding(sessionId)`、`SlotOutlet` 显式 `scopeBinding`、`MainPanel` 多案），不改源码、无需构建宿主；安装脚本自动备份与还原。
 
-## 四窗格工作台
+## 四时书案工作台（当前版本，桌面端 0.2.2-rc.5）
 
-主区并排四扇真实对话（春案 / 夏案 / 秋案 / 冬案）：
+- **默认单案**：启动后和原生一样，只有一个会话和一个输入框。主区右上角、顶栏下方有一枚竖排「并案」小签。
+- **择案并览**：点「并案」弹出「择案并览」：全部会话按工作区分组、按最近活动排序、带相对时间；当前会话固定为第一案（标「本案」），再勾选 1–3 个会话，点「并案」后主区变为 2–4 案并排。
+- **并案工具栏**：多案时顶部出现「四时书案 · N 案并览」工具栏：「调案」增减会话（当前会话 + 最多 3 个），「合案」回到单会话。
+- **每案书脊**：每案左侧一条季节书脊（孟春 / 仲夏 / 金秋 / 玄冬 + 春/夏/秋/冬 印章，随案序变化），底部「收」把该案收成窄条（点书脊或「展」恢复，状态存 `localStorage` 的 `sdp.collapsed`），「换」把该案换成别的会话（本案不可换）。
+- **各自独立**：每案用宿主 `SessionBinding`（`uiSession.paneBinding(sessionId)`）绑定自己的会话，有各自的对话流、输入框、模型选择与运行状态；来自不同工作区的会话也能各自运行。
+- **纸笺拖拽**：按住可拖的来源——路径样式的 `code`、带 `title` 的文档卡片/链接、变更文件列表、或划选的一段文字——拖动即出现纸笺（朱砂「笺」印 + 文件名 + 来源案名），身后跟着水墨拖尾与飞白墨点。
+- **边界粘滞**：纸笺靠近两案之间的案缝 64px 内会减速、被吸附在缝边，案缝处长出用 SVG goo 滤镜融合的墨团/墨桥，越拉越细、由墨转朱砂；拉过 72px 才「扯断」冲进目标窗格，断点泛一圈涟漪，回退或取消也会泛涟漪。目标窗格随即亮起朱砂描边。
+- **落入草稿**：松手后向目标窗格的输入框（Lexical 编辑器）派发一次粘贴：路径变成 `@完整路径 ` 的引用，摘录变成引用文本，并出现「《文件名》已落入 · X案」提示。不自动发送，由你补完再发。
 
-- **各自独立**：每扇窗格用宿主自己的 `SessionBinding`（`uiSession.paneBinding(sessionId)`）绑定一场会话，有各自的对话流、输入框、模型选择与运行状态；发送只进自己那场的会话，互不干扰。四扇会话来自不同工作区也能各自运行。
-- **自动配案**：没有手动指定时，按当前会话所在工作区的会话优先、不足再从其它工作区按最近活动补齐到四扇（跳过子代理会话）。
-- **不同画风**：每扇窗格叠一层极淡的季节纸色（春竹青 / 夏松石 / 秋赭黄 / 冬青灰），右上角有「春案 / 夏案 / 秋案 / 冬案」小签。
-- **纸笺拖拽**：在任一窗格里按住可拖的来源——路径样式的 `code`、带 `title` 的文档卡片/链接、变更文件列表、或划选的一段文字——拖动即出现纸笺（朱砂「笺」印 + 文件名 + 来源案名），身后跟着水墨拖尾与飞白墨点。
-- **边界粘滞**：纸笺靠近两案之间的案缝 64px 内会减速、被吸附在缝边，案缝处长出一枚用 SVG goo 滤镜融合的墨团/墨桥，越拉越细、由墨转朱砂；拉过 72px 才「扯断」冲进目标窗格，断点泛一圈涟漪，回退或取消也会泛涟漪。目标窗格随即亮起朱砂描边。
-- **落入草稿**：松手后向目标窗格的输入框（Lexical 编辑器）派发一次粘贴，路径变成 `@完整路径 ` 的引用，摘录变成引用文本；出现「《文件名》已落入 · 夏案」提示。不自动发送，由你补完再发。
+### 安装（克隆后可直接跑，Windows）
 
-### 安装（需要从宿主源码构建）
+前置：本机已安装 **DeepSeek Harness 桌面端 0.2.2-rc.5**（Windows 默认在 `%LOCALAPPDATA%\Programs\DeepSeek Harness`）与 Node.js 20+。构建产物（`experimental/desktop-bundle/`）已提交在仓库里，克隆后**不需要**构建宿主源码。
 
-补丁基于 `deepseek-ai/deepseek-harness` 的提交 `5cbf6b8d`（0.3.0-rc.2）：
+```bash
+git clone https://github.com/hr967nnjh5-wq/sishi-workbench.git
+cd sishi-workbench
+node experimental/install-desktop.mjs
+```
+
+脚本做的事：关闭正在运行的 DSH 桌面端 → 用 `experimental/extract-app.mjs` 把已安装的 `resources/app.asar` 展开到 `resources/app`（原 `app.asar` 改名为 `app.asar.orig` 备份；展开目录缓存在仓库 `asar/app`，约 500MB，已 `.gitignore`）→ 覆盖三个已构建的 client bundle → 重启桌面端。
+
+- 只看状态：`node experimental/install-desktop.mjs --status`
+- 还原原生：`node experimental/install-desktop.mjs --rollback`（恢复 `app.asar`、删除展开目录并重启）
+- 自定义安装位置：`DSH_DESKTOP_RESOURCES="D:/path/to/DeepSeek Harness/resources" node experimental/install-desktop.mjs`
+- 安装皮肤：`node scripts/install.mjs --profile desktop`（备份后把 `skin/plugin` 复制进 profile，并在 `cordis.patch.yml` 追加 `@sishi/dsh-skin` 行；`--dry` 预览、`--uninstall` 卸载、`scripts/rollback.mjs` 还原）
+- 只想要皮肤、不要多窗格：只跑皮肤安装即可，别跑 `install-desktop.mjs`。
+- 本补丁是按 0.2.2-rc.5 的 client bundle 锚点写的；升级 DSH 桌面端前先 `--rollback`，升级后需要重新适配（脚本检测到非 0.2.2-rc.5 会给出警告）。
+
+### 改工作台本身（维护者）
+
+改了 `experimental/desktop-panes/panes.{js,css}` 或 `experimental/desktop-dnd/pane-dnd.{js,css}` 后重新生成并安装：
+
+```bash
+node experimental/extract-app.mjs                  # 若 asar/app 不存在，从已安装的 app.asar(.orig) 展开
+node experimental/patch-desktop-0.2.2.mjs         # 读 asar/app 原始 bundle → 写 experimental/desktop-bundle/
+node experimental/install-desktop.mjs
+```
+
+### 另一条路：0.3.0 源码补丁（旧原型）
+
+`patches/multi-pane.patch` 是基于 `deepseek-ai/deepseek-harness` 提交 `5cbf6b8d`（0.3.0-rc.2）的源码补丁：四案常驻、自动配案，是桌面端移植前的原型（行为与当前桌面版不同：没有单案默认，也没有择案器）。从源码构建：
 
 ```bash
 git clone https://github.com/deepseek-ai/deepseek-harness.git
@@ -28,21 +57,10 @@ git apply /path/to/sishi-workbench/patches/multi-pane.patch
 pnpm install
 pnpm run build:artifacts          # 产物：各包 lib/（ui-layout/lib/client.js 等）
 pnpm dsh web --no-open --port 62020
+# 然后按「皮肤插件」一节装皮肤，刷新页面可见四案并排
 ```
 
-然后把皮肤插件装进你启动时用的 profile（`~/.dsh/profiles/web` 或你实际使用的 profile）：
-
-```bash
-cp -r sishi-workbench/skin/plugin ~/.dsh/profiles/web/node_modules/@sishi/dsh-skin
-# 在 ~/.dsh/profiles/web/cordis.patch.yml 里加：
-# - insert:
-#     - id: sishi-skin
-#       name: '@sishi/dsh-skin'
-```
-
-刷新页面即可：皮肤生效，主区出现四扇窗格。**撤销**：`git reset --hard 5cbf6b8d`（或 `git apply -R patches/multi-pane.patch`），插件停用即还原皮肤。
-
-### 补丁改了哪里
+### 补丁改了哪里（0.3.0 源码原型）
 
 | 文件 | 改动 |
 | --- | --- |
@@ -116,8 +134,18 @@ node skin/build-client.mjs        # 把 CSS 嵌进 skin/plugin/client.js
 ## 目录
 
 ```
+experimental/
+  install-desktop.mjs   桌面端 0.2.2-rc.5 安装 / 状态 / 还原脚本
+  extract-app.mjs       从已安装的 app.asar(.orig) 展开 app 目录
+  patch-desktop-0.2.2.mjs  从 asar/app 生成桌面 bundle（读 desktop-panes/、desktop-dnd/）
+  desktop-bundle/       已构建的三个 client bundle（随仓库提交）
+  desktop-panes/        多案 MainPanel 源码（panes.js / panes.css）
+  desktop-dnd/          纸笺拖拽层源码（pane-dnd.js / pane-dnd.css）
 patches/
-  multi-pane.patch      四窗格工作台 + 纸笺拖拽（宿主源码补丁，基于 5cbf6b8d）
+  multi-pane.patch      旧原型：四窗格工作台 + 纸笺拖拽（0.3.0 宿主源码补丁，基于 5cbf6b8d）
+scripts/
+  install.mjs           皮肤插件安装（备份 / --dry / --uninstall / --profile）
+  rollback.mjs          皮肤还原
 skin/
   sishi-skin.css        视觉层
   tokens.css            生成的色板覆盖
@@ -136,9 +164,10 @@ demo/
 
 ## 已知限制
 
-- 四窗格需要**宿主源码补丁**；当前安装版桌面端（app.asar）不含补丁，未合并进宿主上游之前，桌面端只能使用皮肤插件，主区仍是单会话。
-- 宿主改版重命名令牌或改 `main` 槽实现时，皮肤与补丁需要重新适配（补丁按 `5cbf6b8d` 生成）。
-- 四窗格没有拖拽条调整宽度；四扇等宽。
+- 四时书案多窗格通过替换桌面端 `resources/app.asar` 为展开目录 + 打过补丁的 client bundle 实现，属于**改宿主安装目录**，不是插件；DSH 桌面端升级会覆盖/失效，升级前先 `--rollback`。当前补丁只对 **0.2.2-rc.5** 的 bundle 锚点验证过；皮肤插件另可独立安装，兼容性随宿主令牌变化。
+- 多案等宽，没有拖拽分隔条调整宽度；2–4 案。单案模式下「并案」入口在主区右上角（会话顶栏下方）。
+- 择案列表按工作区分组，但会话标题为「新会话」的很多，靠右侧相对时间区分。
+- 宿主改版重命名令牌或改 `main` 槽实现时，皮肤与补丁需要重新适配。
 - 拖拽来源靠 DOM 约定（`code`、`a[title]`、`[data-presented-file]`、`[data-changed-files]`、划选文字）；文件名必须看起来像路径（有 `/`、`\` 或常见扩展名）才能作为文档签。
 - 落入是粘贴进目标输入框的草稿，不自动发送；目标窗格必须有可编辑输入框。
 - 纸纹层是整页 fixed 层，会盖在弹层之上（`pointer-events: none`，不拦操作）。

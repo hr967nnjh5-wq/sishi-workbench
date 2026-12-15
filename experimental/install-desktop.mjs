@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url'
 import { execFileSync, spawn } from 'node:child_process'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const root = path.resolve(here, '..', '..')
+const root = path.resolve(here, '..')
 const resources = process.env.DSH_DESKTOP_RESOURCES ?? path.join(process.env.LOCALAPPDATA ?? '', 'Programs', 'DeepSeek Harness', 'resources')
 const exe = path.join(path.dirname(resources), 'DeepSeek Harness.exe')
 const asar = path.join(resources, 'app.asar')
@@ -91,8 +91,17 @@ function deploy() {
   if (!fs.existsSync(bundles)) throw new Error('找不到补丁 bundle 目录: ' + bundles)
   if (fs.existsSync(asar) && !fs.existsSync(orig)) fs.renameSync(asar, orig)
   if (!fs.existsSync(appDir)) {
-    if (!fs.existsSync(staged)) throw new Error('找不到展开的 app 目录: ' + staged)
-    console.log('展开 app 目录（约 500MB，请稍候）…')
+    if (!fs.existsSync(staged)) {
+      console.log('未找到展开目录，先从已安装的 app.asar 展开（约 500MB，请稍候）…')
+      execFileSync(process.execPath, [path.join(here, 'extract-app.mjs'), '--resources', resources, '--out', staged], { stdio: 'inherit' })
+    }
+    try {
+      const version = JSON.parse(fs.readFileSync(path.join(staged, 'package.json'), 'utf8')).version
+      if (version !== '0.2.2-rc.5') {
+        console.warn(`警告: 检测到 DSH 桌面端 ${version}，本补丁只针对 0.2.2-rc.5 构建，布局包可能不兼容；请安装 0.2.2-rc.5 后重试。`)
+      }
+    } catch { /* version only for the hint above */ }
+    console.log('展开 app 目录到 resources/app（约 500MB，请稍候）…')
     fs.cpSync(staged, appDir, { recursive: true })
   }
   if (fs.existsSync(runtimeSrc) && !fs.existsSync(runtimeLink)) {
@@ -138,7 +147,7 @@ try {
   deploy()
   const restarted = startApp()
   console.log('deployed', JSON.stringify(status(), null, 2))
-  console.log(restarted ? '已重新启动 DSH 桌面端：打开后应能看到四个并排的书案对话窗格。' : '安装完成，请手动打开 DSH 桌面端。')
+  console.log(restarted ? '已重新启动 DSH 桌面端：默认仍是单会话，右上角「并案」可选择最多 3 个会话同屏。' : '安装完成，请手动打开 DSH 桌面端。')
 } catch (error) {
   console.error('安装失败:', error.message)
   process.exit(1)

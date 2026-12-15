@@ -6,9 +6,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
-const root = path.resolve(here, '..', '..')
-const pristine = path.join(root, 'asar', 'app', 'dsh', 'node_modules', '@deepseek-ai')
-const out = path.join(root, 'desk-port', 'bundle')
+const root = path.resolve(here, '..')
+const appTree = process.env.DSH_DESKTOP_APP_TREE ?? path.join(root, 'asar', 'app')
+const pristine = path.join(appTree, 'dsh', 'node_modules', '@deepseek-ai')
+const out = process.argv[2] ?? path.join(here, 'desktop-bundle')
 const dndCss = fs.readFileSync(path.join(here, 'desktop-dnd', 'pane-dnd.css'), 'utf8')
 const dndJs = fs.readFileSync(path.join(here, 'desktop-dnd', 'pane-dnd.js'), 'utf8')
 const panesCss = fs.readFileSync(path.join(here, 'desktop-panes', 'panes.css'), 'utf8')
