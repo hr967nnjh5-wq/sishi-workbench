@@ -94,11 +94,11 @@ html, body {
   inset: 0;
   z-index: 2147482001;
   pointer-events: none;
-  opacity: 0.42;
+  opacity: 0.2;
   mix-blend-mode: multiply;
   background-image:
-    repeating-linear-gradient(0deg, rgba(122, 100, 68, 0.05) 0 1px, transparent 1px 3px),
-    repeating-linear-gradient(90deg, rgba(122, 100, 68, 0.035) 0 1px, transparent 1px 4px);
+    repeating-linear-gradient(0deg, rgba(122, 100, 68, 0.03) 0 1px, transparent 1px 5px),
+    repeating-linear-gradient(90deg, rgba(122, 100, 68, 0.02) 0 1px, transparent 1px 7px);
 }
 
 /* ---- 3. 标题与引文：宋体、墨色 ---------------------------------------- */
